@@ -1400,7 +1400,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
         <CaptionBatchSelectButton />
 
         <div className="ml-auto flex items-center gap-3">
-          {/* Zoom control (mock: minus / emerald slider track + knob / plus) */}
+          {/* Zoom control (minus / violet slider track + knob / plus) */}
           <div className="flex items-center gap-2.5">
             <TLTool onClick={zoomOut} title={t("Zoom out")}>
               <ZoomOut size={16} aria-hidden />
@@ -1494,7 +1494,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
       className="h-full bg-tl-bg flex flex-col min-h-0 relative overflow-hidden"
     >
       {!phone && <SequenceTabs />}
-      {/* ── Timeline toolbar (mock: 48px line-icon tools + emerald zoom slider) ── */}
+      {/* ── Timeline toolbar (48px line-icon tools + violet zoom slider) ── */}
       {phone ? <ShadcnPopover open={phoneOptionsOpen} onOpenChange={setPhoneOptionsOpen}>
         <PopoverTrigger asChild><ShadcnButton type="button" variant="ghost" size="icon" className="mobile-timeline-add" aria-label={t("Add media or open timeline tools")}><Plus size={20} aria-hidden /></ShadcnButton></PopoverTrigger>
         <PopoverContent side="bottom" align="end" className="mobile-timeline-options">
