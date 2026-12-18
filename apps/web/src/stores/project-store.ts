@@ -1884,7 +1884,7 @@ export const useProjectStore = create<ProjectState>()(
         const newHistory = new ActionHistory();
         const newExecutor = new LazyActionExecutor(newHistory);
         const previousProject = get().project;
-        const nextProject = createEmptyProject(name, settings, true);
+        const nextProject = createEmptyProject(name, settings, false);
         useTimelineStore.setState({ trackHeights: {} });
 
         useTimelineStore.getState().stop();
