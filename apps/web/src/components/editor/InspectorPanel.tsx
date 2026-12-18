@@ -55,6 +55,7 @@ import { linkedInstanceOfBakedClip } from "@openreel/core";
 import { lazyWithRetry } from "./inspector/lazy-retry";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { Info, MousePointer2 } from "@/icons/lucide-compat";
 
 const SubtitleInspector = lazyWithRetry(() =>
   import("./inspector/SubtitleInspector").then((module) => ({ default: module.SubtitleInspector })),
@@ -66,24 +67,21 @@ const EmptyState: React.FC = () => {
   const t = useT();
   return (
     <div className="workspace-inspector-empty">
+      <div className="workspace-inspector-empty-icon" aria-hidden="true">
+        <MousePointer2 size={28} />
+      </div>
       <h2>{t("Nothing selected")}</h2>
       <p>{t("Select a clip, title or transition to edit it here.")}</p>
-      <div className="workspace-shortcuts">
-        <h3>{t("KEYBOARD SHORTCUTS")}</h3>
-        {[
-          ["Play / pause", "Space"],
-          ["Shuttle", "J K L"],
-          ["Mark in / out", "I O"],
-          ["Blade tool", "B"],
-          ["Selection tool", "V"],
-          ["Add marker", "M"],
-          ["Undo", "⌘ Z"],
-        ].map(([label, key]) => (
-          <div key={label}>
-            <span>{t(label)}</span>
-            <kbd>{key}</kbd>
-          </div>
-        ))}
+      <div className="workspace-inspector-tip">
+        <Info size={16} aria-hidden="true" />
+        <p>{t("Tip: add text, transitions or music from the left panel to customize your video.")}</p>
+        <button
+          type="button"
+          className="workspace-inspector-tip-link"
+          onClick={() => window.dispatchEvent(new CustomEvent("openreel:show-shortcuts"))}
+        >
+          {t("Learn more")} <span aria-hidden="true">›</span>
+        </button>
       </div>
     </div>
   );

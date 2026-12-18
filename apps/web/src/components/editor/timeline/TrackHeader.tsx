@@ -23,7 +23,7 @@ import { useTimelineStore } from "../../../stores/timeline-store";
 import { useEditorWorkspaceStore } from "../../../stores/editor-workspace-store";
 import { useSourceMonitorStore } from "../../../stores/source-monitor-store";
 import { useCompactEditor } from "../../../hooks/useCompactEditor";
-import { getTrackInfo } from "./utils";
+import { getTrackInfo, frenchDefaultTrackName } from "./utils";
 import { translateNow } from "@openreel/i18n/translate";
 
 interface TrackHeaderProps {
@@ -109,6 +109,9 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
     const height = state.getTrackHeight(track.id, track.type, track.name);
     return compact ? Math.max(48, height) : height;
   });
+  // Façon Clipchamp : les pistes s'appellent Texte / Vidéo / Audio. Les noms
+  // anglais par défaut des anciens projets sont traduits à l'affichage.
+  const displayName = frenchDefaultTrackName(track);
 
   // Premiere-style source patching: which track Insert/Overwrite place onto.
   const targetKind = track.type === "audio" ? "audio" : track.type === "video" || track.type === "image" ? "video" : null;
@@ -235,7 +238,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
       <div
         data-timeline-track-header
         role="group"
-        aria-label={t("{value} track", { value: track.name || trackInfo.label })}
+        aria-label={t("{value} track", { value: displayName || trackInfo.label })}
         tabIndex={isRenaming ? -1 : 0}
         data-header-audio={track.type === "audio" ? "true" : undefined}
         data-audio-divider={audioDivider ? "true" : undefined}
@@ -257,7 +260,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
               type="button"
               className="workspace-track-badge"
               data-track-targeted={isTargeted ? "true" : undefined}
-              aria-label={t("Track target {value}", { value: track.name || trackInfo.label })}
+              aria-label={t("Track target {value}", { value: displayName || trackInfo.label })}
               aria-pressed={isTargeted}
               title={isTargeted ? t("Track targeted: Extract, Lift, Add Edit and Paste act on it. Click to untarget (Shift+T)") : t("Target this track for Extract, Lift, Add Edit and Paste (Shift+T)")}
               onClick={(e) => {
@@ -289,7 +292,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
                 className="workspace-track-name block truncate cursor-grab active:cursor-grabbing"
                 onDoubleClick={startRename}
               >
-                {track.name || trackInfo.label}
+                {displayName || trackInfo.label}
               </span>
             )}
             {(outputBus || sendCount > 0) && (

@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
   Input,
 } from "@openreel/ui";
-import { ChevronRight, Columns3, FolderPlus, FolderInput, FolderSearch, LayoutGrid, List, ListVideo, Search } from "@/icons/lucide-compat";
+import { ChevronRight, Columns3, FolderPlus, FolderInput, FolderSearch, ListVideo, Search } from "@/icons/lucide-compat";
 import {
   MEDIA_COLUMNS,
   binDeletionImpact,
@@ -186,7 +186,6 @@ const SmartBinsMenu: React.FC<{ data: ProjectPanelData }> = ({ data }) => {
 export const ProjectPanelBar: React.FC<{ data: ProjectPanelData; selectionCount: number }> = ({ data, selectionCount }) => {
   const t = useT();
   const view = useProjectPanelStore((s) => s.view);
-  const setView = useProjectPanelStore((s) => s.setView);
   const columns = useProjectPanelStore((s) => s.columns);
   const toggleColumn = useProjectPanelStore((s) => s.toggleColumn);
   const searchColumn = useProjectPanelStore((s) => s.searchColumn);
@@ -307,32 +306,6 @@ export const ProjectPanelBar: React.FC<{ data: ProjectPanelData; selectionCount:
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <div role="group" aria-label={t("View")} className="flex shrink-0 overflow-hidden rounded-[6px] border border-bg-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("Grid view")}
-          aria-pressed={view === "grid"}
-          title={t("Grid view")}
-          className={`h-[24px] w-[26px] rounded-none ${view === "grid" ? "bg-[var(--chip-selected-bg)] text-fg" : "bg-[var(--text-button-bg)] text-fg-3"}`}
-          onClick={() => setView("grid")}
-        >
-          <LayoutGrid size={14} aria-hidden />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("List view")}
-          aria-pressed={view === "list"}
-          title={t("List view")}
-          className={`h-[24px] w-[26px] rounded-none ${view === "list" ? "bg-[var(--chip-selected-bg)] text-fg" : "bg-[var(--text-button-bg)] text-fg-3"}`}
-          onClick={() => setView("list")}
-        >
-          <List size={14} aria-hidden />
-        </Button>
-      </div>
     </div>
     <PendingBinRow placeholder={uniqueBinName(data.bins, data.currentBinId ?? undefined)} />
     </>
