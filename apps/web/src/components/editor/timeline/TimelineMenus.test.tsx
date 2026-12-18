@@ -12,9 +12,11 @@ import { GraphicsClipContextMenu } from "./GraphicsClipContextMenu";
 
 const state = () => useProjectStore.getState();
 const materialDefs = [...getMotionShaderTextDefs(), ...getMotionShaderFillDefs(), ...getMotionShaderEffectDefs()];
-beforeEach(() => {
+beforeEach(async () => {
   useEngineStore.setState({ titleEngine: new TitleEngine(), graphicsEngine: new GraphicsEngine() });
   state().createNewProject("Timeline menus");
+  // Un nouveau projet démarre avec zéro piste (v3) : les tests utilisent tracks[0].
+  await state().addTrack("text", undefined, { mode: "standard" });
   state().actionHistory.setAutoGroupWindow(0);
   useTimelineStore.setState({ playbackLockedReason: null });
   useUIStore.setState({ exportState: { ...useUIStore.getState().exportState, isExporting: false } });

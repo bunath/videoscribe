@@ -6,7 +6,7 @@ import React, {
   useMemo,
 } from "react";
 import { useTimelineTouchGesture, listenTimelineGesture } from "./touch-gestures";
-import { formatTimecode } from "./utils";
+import { formatClipchampTime } from "./utils";
 import { TimelineRange } from "./TimelineRange";
 import { MarkerIndicator } from "./MarkerIndicator";
 import type { Marker } from "@openreel/core";
@@ -265,7 +265,7 @@ export const TimeRuler: React.FC<TimeRulerProps> = ({
             className="absolute top-[4px] text-[10px] font-medium text-fg-muted whitespace-nowrap pointer-events-none"
             style={{ left: `${tick.time * safePixelsPerSecond + (phone ? -12 : 6)}px` }}
           >
-            {phone ? `${Math.floor(tick.time / 60)}:${String(Math.floor(tick.time % 60)).padStart(2, "0")}` : formatTimecode(Math.max(0, tick.time), frameRate)}
+            {formatClipchampTime(Math.max(0, tick.time), tickConfig.labelEvery < 1)}
           </span>
         ) : null,
       )}

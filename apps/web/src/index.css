@@ -152,6 +152,7 @@
   border-radius: 99px;
   border: 3px solid transparent;
   background-clip: padding-box;
+  transition: background-color .2s ease;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--fg-muted);
@@ -161,7 +162,7 @@
 
 /* ---------- hover tooltip via [data-tip] ---------- */
 [data-tip] { position: relative; }
-[data-tip]:hover::after {
+[data-tip]::after {
   content: attr(data-tip);
   position: absolute;
   bottom: calc(100% + 6px);
@@ -176,12 +177,15 @@
   z-index: 100;
   pointer-events: none;
   font-weight: 500;
+  opacity: 0;
+  transition: opacity .12s ease;
 }
+[data-tip]:hover::after { opacity: 1; }
 
 /* Downward variant — for tools at a container's top edge where an upward
    tooltip would be clipped by the panel's overflow. */
 [data-tip-bottom] { position: relative; }
-[data-tip-bottom]:hover::after {
+[data-tip-bottom]::after {
   content: attr(data-tip-bottom);
   position: absolute;
   top: calc(100% + 6px);
@@ -196,4 +200,7 @@
   z-index: 100;
   pointer-events: none;
   font-weight: 500;
+  opacity: 0;
+  transition: opacity .12s ease;
 }
+[data-tip-bottom]:hover::after { opacity: 1; }

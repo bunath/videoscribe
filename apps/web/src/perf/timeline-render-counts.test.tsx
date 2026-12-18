@@ -31,11 +31,11 @@ describe("timeline render counts", () => {
   });
   afterEach(cleanup);
 
-  it("selecting a clip re-renders O(1) clips and no track headers or transition handles", async () => {
+  it("selecting a clip re-renders O(1) clips and no transition handles", async () => {
     const snap = await measure(() => act(async () => useUIStore.getState().select({ id: "clip-1-5", type: "clip" })));
     expect(count(snap, "ClipComponentImpl")).toBeLessThanOrEqual(2);
-    // The selected clip's track header becomes the active one, nothing else.
-    expect(count(snap, "TrackHeader2")).toBeLessThanOrEqual(2);
+    // Façon Clipchamp : plus d'en-tête de piste du tout, donc rien à re-rendre côté piste.
+    expect(count(snap, "TrackHeader2")).toBe(0);
     expect(count(snap, "TransitionHandle2")).toBe(0);
   });
 
@@ -45,13 +45,14 @@ describe("timeline render counts", () => {
     });
     expect(count(snap, "Playhead")).toBeLessThanOrEqual(30);
     for (const name of ["ClipComponentImpl", "TrackLane2", "TrackHeader2", "TransitionHandle2", "Timeline"]) {
+      // TrackHeader2 stays in the list: the component is gone, its count must stay 0.
       expect(count(snap, name)).toBe(0);
     }
     // The status bar's own timer may add a render or two; nothing scales with the project.
     expect(snap.total).toBeLessThanOrEqual(34);
   });
 
-  it("one effect slider step re-renders only the edited clip, its header and no transition handles", async () => {
+  it("one effect slider step re-renders only the edited clip and no transition handles", async () => {
     const effect = await store().addVideoEffect("clip-0-4", "blur", { radius: 1 });
     const steps = 10;
     const snap = await measure(async () => {
@@ -61,9 +62,9 @@ describe("timeline render counts", () => {
     });
     // Before: every cut's Radix dropdown (about 54 x 15 components) and all 8 headers per step.
     expect(count(snap, "ClipComponentImpl")).toBeLessThanOrEqual(steps * 2);
-    expect(count(snap, "TrackHeader2")).toBeLessThanOrEqual(steps);
+    expect(count(snap, "TrackHeader2")).toBe(0);
     expect(count(snap, "TransitionHandle2")).toBeLessThanOrEqual(steps * 2);
-    // About 140 components per commit (toolbar, 8 lanes, the edited clip); it was ~1800 per step.
+    // About 140 components per commit (slim header, 8 lanes, the edited clip); it was ~1800 per step.
     expect(snap.total).toBeLessThan(steps * 350);
   });
 
@@ -72,7 +73,7 @@ describe("timeline render counts", () => {
       for (let i = 1; i <= 5; i++) await act(async () => { await store().trimClip("clip-2-6", 0, 3 - i * 0.1); });
     });
     expect(count(snap, "ClipComponentImpl")).toBeLessThanOrEqual(5 * 2);
-    expect(count(snap, "TrackHeader2")).toBeLessThanOrEqual(5);
+    expect(count(snap, "TrackHeader2")).toBe(0);
     expect(count(snap, "TransitionHandle2")).toBeLessThanOrEqual(5 * 2);
   });
 
@@ -83,11 +84,11 @@ describe("timeline render counts", () => {
       await act(async () => { await store().redo(); });
     });
     expect(count(snap, "ClipComponentImpl")).toBeLessThanOrEqual(4);
-    expect(count(snap, "TrackHeader2")).toBeLessThanOrEqual(2);
+    expect(count(snap, "TrackHeader2")).toBe(0);
     expect(count(snap, "TransitionHandle2")).toBeLessThanOrEqual(4);
   });
 
-  it("importing media does not re-render clips, headers or transition handles", async () => {
+  it("importing media does not re-render clips or transition handles", async () => {
     const snap = await measure(() => act(async () => {
       useProjectStore.setState((s) => ({ project: { ...s.project, mediaLibrary: { items: [
         ...s.project.mediaLibrary.items,

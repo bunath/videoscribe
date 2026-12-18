@@ -1,5 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { getClipWaveformBarAmplitudes } from "./utils";
+import { formatClipchampTime, getClipWaveformBarAmplitudes } from "./utils";
+
+describe("formatClipchampTime", () => {
+  it("shows minutes:seconds like Clipchamp", () => {
+    expect(formatClipchampTime(0)).toBe("0:00");
+    expect(formatClipchampTime(10)).toBe("0:10");
+    expect(formatClipchampTime(65)).toBe("1:05");
+    expect(formatClipchampTime(96)).toBe("1:36");
+    expect(formatClipchampTime(600)).toBe("10:00");
+  });
+
+  it("floors to the second by default", () => {
+    expect(formatClipchampTime(10.9)).toBe("0:10");
+  });
+
+  it("adds tenths when asked (very zoomed ruler)", () => {
+    expect(formatClipchampTime(10.5, true)).toBe("0:10.5");
+    expect(formatClipchampTime(10, true)).toBe("0:10");
+  });
+
+  it("falls back to 0:00 for invalid input", () => {
+    expect(formatClipchampTime(-1)).toBe("0:00");
+    expect(formatClipchampTime(NaN)).toBe("0:00");
+  });
+});
 
 describe("getClipWaveformBarAmplitudes", () => {
   it("keeps silent waveform buckets at zero", () => {

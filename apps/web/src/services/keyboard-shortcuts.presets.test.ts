@@ -53,7 +53,6 @@ describe("preset diff", () => {
         "editing.duplicate: cmd+d -> alt+cmd+d (displaced)",
         "editing.split: s -> cmd+k",
         "editing.applyDefaultTransition: cmd+shift+d -> cmd+d",
-        "timeline.toggleSnap: n -> s",
         "timeline.zoomIn: cmd+= -> =",
         "timeline.zoomOut: cmd+- -> -",
         "timeline.bladeTool: b -> c",

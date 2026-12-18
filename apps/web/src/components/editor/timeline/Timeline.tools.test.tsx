@@ -40,7 +40,7 @@ afterEach(() => {
   keyboardShortcuts.resetAllShortcuts();
 });
 describe("trim tool shortcuts and toolbar", () => {
-  it("selects roll, slide and rate stretch without displacing snap (N) or ripple (R)", () => {
+  it("selects roll, slide and rate stretch by keyboard, snap stays on (no N toggle)", () => {
     const view = render(<Harness />);
     fireEvent.keyDown(window, { key: "N", shiftKey: true });
     expect(useEditorWorkspaceStore.getState().timelineTool).toBe("roll");
@@ -50,16 +50,16 @@ describe("trim tool shortcuts and toolbar", () => {
     expect(useEditorWorkspaceStore.getState().timelineTool).toBe("stretch");
     fireEvent.keyDown(window, { key: "r" });
     expect(useEditorWorkspaceStore.getState().timelineTool).toBe("ripple");
-    const snap = useUIStore.getState().snapSettings.enabled;
+    // Façon Clipchamp : l'aimant est toujours activé, N ne le coupe plus.
+    expect(useUIStore.getState().snapSettings.enabled).toBe(true);
     fireEvent.keyDown(window, { key: "n" });
-    expect(useUIStore.getState().snapSettings.enabled).toBe(!snap);
+    expect(useUIStore.getState().snapSettings.enabled).toBe(true);
     expect(useEditorWorkspaceStore.getState().timelineTool).toBe("ripple");
-    fireEvent.click(view.getByRole("button", { name: "Rolling edit (Shift+N)" }));
-    expect(useEditorWorkspaceStore.getState().timelineTool).toBe("roll");
-    fireEvent.click(view.getByRole("button", { name: "Slide (U)" }));
-    expect(useEditorWorkspaceStore.getState().timelineTool).toBe("slide");
-    fireEvent.click(view.getByRole("button", { name: "Rate stretch (Shift+R)" }));
-    expect(useEditorWorkspaceStore.getState().timelineTool).toBe("stretch");
+    // Les outils avancés n'ont plus de boutons visibles : le clavier reste
+    // le seul moyen de les choisir.
+    expect(view.queryByRole("button", { name: "Rolling edit (Shift+N)" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Slide (U)" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Rate stretch (Shift+R)" })).toBeNull();
   });
 });
 describe("authored timeline toolbar tools", () => {

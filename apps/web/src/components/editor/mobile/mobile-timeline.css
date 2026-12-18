@@ -43,17 +43,7 @@
 .mobile-timeline-hint { position: absolute; left: 50%; transform: translateX(-50%); padding: 7px 12px; border-radius: 16px; border: 1px solid #26282d; background: #1a1b1f; font-size: 12.5px; line-height: normal; color: #a1a4ac; white-space: nowrap; pointer-events: none; }
 .mobile-timeline-options { width: min(358px, calc(100vw - 24px)); padding: 12px; max-height: var(--radix-popover-content-available-height); overflow-y: auto; }
 .mobile-timeline-options .mobile-timeline-import { width: 100%; margin-bottom: 8px; }
-.mobile-timeline-options .workspace-timeline-toolbar { height: auto; padding: 8px 0; flex-wrap: wrap; gap: 4px; overflow: visible; border: 0; }
-.mobile-timeline-options .workspace-timeline-toolbar > button { width: 44px; height: 44px; }
-.mobile-timeline-options .workspace-timeline-summary { margin: 4px 0; width: 100%; }
-.mobile-timeline-options .workspace-timeline-zoom { width: 100%; flex: 1 0 100%; margin: 8px 0; }
+.mobile-timeline-options .workspace-timeline-header { height: auto; min-height: 44px; padding: 8px 0; overflow: visible; border: 0; }
+.mobile-timeline-options .workspace-timeline-header button { width: 44px; height: 44px; }
 .mobile-timeline-options .workspace-timeline-range-actions { height: auto; min-height: 44px; }
 .mobile-timeline-options .workspace-timeline-range-actions button { height: 44px; }
-.mobile-timeline-advanced-popover, .mobile-track-layers-popover { max-width: calc(100vw - 24px); max-height: var(--radix-popover-content-available-height); overflow-y: auto !important; }
-.mobile-timeline-advanced-popover .workspace-timeline-advanced > div { height: auto; padding: 8px; flex-wrap: wrap; gap: 8px; }
-.mobile-timeline-advanced-popover button { min-height: 40px; }
-.mobile-track-layers-popover button { min-width: 40px; min-height: 40px; }
-.mobile-track-layers-popover [data-track-layer] { flex-wrap: wrap; gap: 6px; }
-.mobile-track-layers-popover [data-track-layer-actions] { flex: 0 0 100%; flex-wrap: wrap; opacity: 1; }
-.mobile-timeline-advanced-popover .workspace-timeline-advanced { max-width: 100%; padding: 0; overflow: visible; }
-.mobile-timeline-advanced-popover .workspace-timeline-advanced .ml-auto { margin-left: 0; flex-wrap: wrap; gap: 8px; }
