@@ -928,9 +928,15 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
 
   const handleDropMedia = useCallback(
     async (trackId: string, mediaId: string, startTime: number) => {
-      await useProjectStore
+      const result = await useProjectStore
         .getState()
         .placeMediaClip(mediaId, trackId || undefined, startTime);
+      if (!result.success && result.error?.code === "INCOMPATIBLE_TYPE") {
+        toast.error(
+          translateNow(result.error.message),
+          translateNow("Audio tracks only accept sound."),
+        );
+      }
     },
     [],
   );
@@ -1040,7 +1046,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
         label: "Dialogue",
         icon: <Music size={16} className="text-clip-audio" aria-hidden />,
         onClick: () =>
-          addTrack("video", undefined, {
+          addTrack("audio", undefined, {
             mode: "standard",
             role: "dialogue",
             name: "Dialogue",
@@ -1050,7 +1056,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
         label: "Music",
         icon: <Music size={16} className="text-clip-audio" aria-hidden />,
         onClick: () =>
-          addTrack("video", undefined, {
+          addTrack("audio", undefined, {
             mode: "standard",
             role: "music",
             name: "Music",
@@ -1060,7 +1066,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
         label: "Captions",
         icon: <Type size={16} className="text-clip-text" aria-hidden />,
         onClick: () =>
-          addTrack("video", undefined, {
+          addTrack("text", undefined, {
             mode: "standard",
             role: "captions",
             name: "Captions",
