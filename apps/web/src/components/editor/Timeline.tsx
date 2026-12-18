@@ -1,10 +1,8 @@
 import { useEditorWorkspaceStore } from "../../stores/editor-workspace-store";
 import { translateNow } from "@openreel/i18n/translate";
 import { useT } from "@openreel/i18n/react";
-import { getPrimarySelectedTrackId } from "./timeline/primary-track";
 import { keyboardShortcuts } from "../../services/keyboard-shortcuts";
-import { Button as ShadcnButton, Input, Slider, Popover as ShadcnPopover, PopoverContent, PopoverTrigger } from "@openreel/ui";
-import { MousePointer2, Bookmark, MoreHorizontal, Columns2, Link2, Hand } from "lucide-react";
+import { Button as ShadcnButton, Popover as ShadcnPopover, PopoverContent, PopoverTrigger } from "@openreel/ui";
 import React, {
   Fragment,
   useRef,
@@ -15,42 +13,20 @@ import React, {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { TimelineRangeActions } from "./timeline/TimelineRange";
-import { EditPointTrimEntry } from "./timeline/EditPointTrimEntry";
-import { RenderStatusBar, RENDER_STATUS_BAR_HEIGHT } from "./timeline/RenderStatusBar";
+import { RenderStatusBar } from "./timeline/RenderStatusBar";
 import {
   Undo2,
   Redo2,
-  Layers,
   Maximize2,
   Minimize2,
-  Music,
-  Type,
   Scissors,
-  Copy,
-  Delete,
-  CornerDownLeft,
-  CornerDownRight,
-  ChevronUp,
-  ChevronDown,
-  Trash2,
   Plus,
-  ChevronDown as ChevronDownIcon,
-  Magnet,
-  Rows3,
-  Rows2,
   ZoomIn,
   ZoomOut,
-  Eye,
-  EyeOff,
-  Lock,
-  Unlock,
-  Volume2,
-  VolumeX,
-  Pencil,
-  Search,
+  Pause,
 } from "@/icons/lucide-compat";
-import { cn } from "@openreel/ui";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@openreel/ui";
+import { PreviewTransportIcon } from "./PreviewTransportControls";
+import { formatClipchampTime } from "./timeline/utils";
 import { useProjectStore } from "../../stores/project-store";
 import { useTimelineStore, ZOOM_PRESETS } from "../../stores/timeline-store";
 import { useCompactEditor } from "../../hooks/useCompactEditor";
@@ -62,7 +38,7 @@ import { useUIStore } from "../../stores/ui-store";
 import { toast } from "../../stores/notification-store";
 import { useEngineStore } from "../../stores/engine-store";
 import { getPlaybackBridge } from "../../bridges/playback-bridge";
-import { reconcileGroupSelection, trackHasAudioItems, trackHasVisualItems, graphicMemberClipIds, expectedMemberIds, type GraphicInstance, type Project } from "@openreel/core";
+import { reconcileGroupSelection, graphicMemberClipIds, expectedMemberIds, type GraphicInstance, type Project } from "@openreel/core";
 import {
 
   getTimelineItemRanges,
@@ -72,50 +48,29 @@ import {
 import {
   Playhead,
   TimeRuler,
-  TrackHeader,
   TrackLane,
   LANE_SCROLL_BUCKET,
   BeatMarkerOverlay,
   MarkerIndicator,
-  getTrackInfo,
 } from "./timeline/index";
-import {
-  filterTrackLayerEntries,
-  type TrackLayerFilter,
-} from "./timeline/track-layer-filter";
 import { getTrackDragAutoScrollDelta } from "./timeline/track-drag-auto-scroll";
 import {
   moveLinkedCaptions,
 } from "../../utils/linked-caption-edit";
-import { CaptionBatchSelectButton } from "./timeline/CaptionBatchSelectButton";
 import { applyTrackSelect, trackSelectDirection, useTimelineNavTools } from "./timeline/useTimelineNavTools";
 import { editTimelineSelection, moveLinkedTimelineClips, trimLinkedTimelineClips } from "../../services/linked-timeline-edit";
 import { getEditableTimelineSelection, getLinkedTimelineSelection } from "../../utils/linked-timeline-selection";
 import { StereoOutputMeters } from "./timeline/StereoOutputMeters";
 import { MediaLibraryIcon } from "../../icons/media-library";
-import { useScrubAudioStore } from "../../stores/scrub-audio-store";
-import { TrackAutomationHeaderRows, TrackAutomationRows } from "./timeline/TrackAutomationLanes";
+import { TrackAutomationRows } from "./timeline/TrackAutomationLanes";
 import { AUTOMATION_LANES_HEIGHT } from "./timeline/track-automation-geometry";
 import { RemotePlayheads } from "./timeline/RemotePresence";
 import { placeSequenceOnTimeline } from "../../services/sequence-commands";
-import { addMarkerAtPlayhead, addRangeMarker, editMarker } from "../../services/marker-commands";
-
-const TRACK_LAYER_FILTERS: readonly {
-  id: TrackLayerFilter;
-  label: string;
-}[] = [
-  { id: "all", label: "All" },
-  { id: "video", label: "Video" },
-  { id: "image", label: "Image" },
-  { id: "audio", label: "Audio" },
-  { id: "text", label: "Text" },
-  { id: "graphics", label: "Graphics" },
-];
+import { addRangeMarker, editMarker } from "../../services/marker-commands";
 
 const ADD_TRACK_ROW_HEIGHT = 36;
 const NO_SELECTED_CLIPS: string[] = [];
 const NO_GRAPHICS: Array<{ instance: GraphicInstance; anchorId: string }> = [];
-const TIMELINE_SCROLLBAR_SIZE = 10;
 
 // Small, mockup-styled timeline tool button
 const TLTool = ({
@@ -153,10 +108,9 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
   const t = useT();
   const compact = useCompactEditor();
   const phone = usePhoneEditor();
-  const headerWidth = phone ? 0 : compact ? 108 : 169;
   const containerRef = useRef<HTMLDivElement>(null);
   const tracksRef = useRef<HTMLDivElement>(null);
-  const trackHeadersRef = useRef<HTMLDivElement>(null);
+  const timeRef = useRef<HTMLSpanElement>(null);
   const suppressNextBackgroundClickRef = useRef(false);
   const trackDragPointerYRef = useRef<number | null>(null);
   const trackDragAutoScrollFrameRef = useRef<number | null>(null);
@@ -168,18 +122,10 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     canUndo,
     canRedo,
     addTrack,
-    duplicateTrack,
     reorderTrack,
     removeMarker,
     updateMarker,
     updateClipKeyframes,
-    hideTrack,
-    lockTrack,
-    muteTrack,
-    soloTrack,
-    setTrackSoloSafe,
-    renameTrack,
-    removeTrack,
   } = useProjectStore(useShallow((state) => ({
     project: state.project,
     undo: state.undo,
@@ -187,18 +133,10 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     canUndo: state.canUndo,
     canRedo: state.canRedo,
     addTrack: state.addTrack,
-    duplicateTrack: state.duplicateTrack,
     reorderTrack: state.reorderTrack,
     removeMarker: state.removeMarker,
     updateMarker: state.updateMarker,
     updateClipKeyframes: state.updateClipKeyframes,
-    hideTrack: state.hideTrack,
-    lockTrack: state.lockTrack,
-    muteTrack: state.muteTrack,
-    soloTrack: state.soloTrack,
-    setTrackSoloSafe: state.setTrackSoloSafe,
-    renameTrack: state.renameTrack,
-    removeTrack: state.removeTrack,
   })));
   const tracks = project.timeline.tracks;
 
@@ -270,10 +208,9 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
       if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     };
 
-    // Capture the native drag event before child controls or the context-menu
-    // wrapper can consume it. This makes the entire header column participate
-    // in edge scrolling, including gaps exposed as the list moves underneath
-    // a stationary pointer.
+    // Capture the native drag event before child controls can consume it.
+    // This makes the whole lane list participate in edge scrolling,
+    // including gaps exposed as the list moves underneath a stationary pointer.
     window.addEventListener("dragover", trackPointerAcrossEditor, true);
     return () => {
       window.removeEventListener("dragover", trackPointerAcrossEditor, true);
@@ -290,14 +227,15 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     setViewportDimensions,
     zoomIn,
     zoomOut,
-    setZoom,
-    trackHeight,
+    zoomToFit,
     trackHeights,
-    setTrackHeight,
     setTrackHeightById,
     getTrackHeight: getStoredTrackHeight,
     expandedTracks,
     automationLaneTracks,
+    playbackState,
+    playbackLockedReason,
+    togglePlayback,
   } = useTimelineStore(useShallow(state => ({
     pixelsPerSecond: state.pixelsPerSecond,
     scrollX: state.scrollX,
@@ -308,20 +246,21 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     setViewportDimensions: state.setViewportDimensions,
     zoomIn: state.zoomIn,
     zoomOut: state.zoomOut,
-    setZoom: state.setZoom,
-    trackHeight: state.trackHeight,
+    zoomToFit: state.zoomToFit,
     trackHeights: state.trackHeights,
-    setTrackHeight: state.setTrackHeight,
     setTrackHeightById: state.setTrackHeightById,
     getTrackHeight: state.getTrackHeight,
     expandedTracks: state.expandedTracks,
     automationLaneTracks: state.automationLaneTracks,
+    playbackState: state.playbackState,
+    playbackLockedReason: state.playbackLockedReason,
+    togglePlayback: state.togglePlayback,
   })));
 
   const timelineInset = phone ? viewportWidth / 2 : 0;
   const scrollX = viewportScrollX - timelineInset;
   const onPhoneScroll = usePhoneTimeline(phone, tracksRef, pixelsPerSecond, viewportWidth);
-  const [phoneTrackScale, setPhoneTrackScale] = useState(1);
+  const [phoneTrackScale] = useState(1);
 
   const getTrackHeight = useCallback((id: string, type?: string, name?: string) => {
     if (phone) {
@@ -338,43 +277,17 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     getTrackHeight(id, type, name) + (!phone && automationLaneTracks[id] ? AUTOMATION_LANES_HEIGHT : 0),
   [getTrackHeight, phone, automationLaneTracks]);
 
-  const scrubAudio = useScrubAudioStore((s) => s.enabled);
-  const toggleScrubAudio = useScrubAudioStore((s) => s.toggle);
   const tool = useEditorWorkspaceStore(s => s.timelineTool);
   const navTools = useTimelineNavTools(tracksRef, !phone);
-  const [showLayersPanel, setShowLayersPanel] = useState(false);
   const [phoneOptionsOpen, setPhoneOptionsOpen] = useState(false);
-  const [trackLayerQuery, setTrackLayerQuery] = useState("");
-  const [trackLayerFilter, setTrackLayerFilter] =
-    useState<TrackLayerFilter>("all");
-  const [renamingTrackId, setRenamingTrackId] = useState<string | null>(null);
-  const [trackNameDraft, setTrackNameDraft] = useState("");
-  const [pendingTrackDeleteId, setPendingTrackDeleteId] = useState<string | null>(
-    null,
-  );
 
-  const startTrackRename = useCallback((trackId: string, name: string) => {
-    setRenamingTrackId(trackId);
-    setTrackNameDraft(name);
-  }, []);
-
-  const finishTrackRename = useCallback(
-    (commit: boolean) => {
-      if (commit && renamingTrackId && trackNameDraft.trim()) {
-        void renameTrack(renamingTrackId, trackNameDraft.trim());
-      }
-      setRenamingTrackId(null);
-      setTrackNameDraft("");
-    },
-    [renameTrack, renamingTrackId, trackNameDraft],
-  );
-  const pendingTrackDelete = tracks.find(
-    (track) => track.id === pendingTrackDeleteId,
-  );
-  const filteredTrackEntries = useMemo(
-    () => filterTrackLayerEntries(tracks, trackLayerQuery, trackLayerFilter),
-    [trackLayerFilter, trackLayerQuery, tracks],
-  );
+  // Façon Clipchamp : l'aimant est toujours activé, sans bouton visible.
+  // Un état persisté peut l'avoir désactivé avant cette version : on le
+  // rallume au montage (le raccourci N et l'entrée de menu ont été retirés).
+  const setSnapEnabled = useUIStore((s) => s.setSnapEnabled);
+  useEffect(() => {
+    if (!useUIStore.getState().snapSettings.enabled) setSnapEnabled(true);
+  }, [setSnapEnabled]);
 
   const {
     select,
@@ -382,7 +295,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     clearSelection,
     selectedItems,
     snapSettings,
-    toggleSnap,
     timelineMaximized,
     toggleTimelineMaximized,
   } = useUIStore(useShallow(state => ({
@@ -391,17 +303,12 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     clearSelection: state.clearSelection,
     selectedItems: state.selectedItems,
     snapSettings: state.snapSettings,
-    toggleSnap: state.toggleSnap,
     timelineMaximized: state.timelineMaximized,
     toggleTimelineMaximized: state.toggleTimelineMaximized,
   })));
   const linkedSelection = useEditorWorkspaceStore((state) => state.linkedSelection);
   const selectedMarkerId = useEditorWorkspaceStore((state) => state.selectedMarkerId);
   const setSelectedMarkerId = useEditorWorkspaceStore((state) => state.setSelectedMarkerId);
-  const primarySelectedTrackId = useMemo(
-    () => getPrimarySelectedTrackId(project, selectedItems),
-    [project, selectedItems],
-  );
   const explicitClipIds = useMemo(() => selectedItems
     .filter((item) => item.type === "clip" || item.type === "text-clip" || item.type === "shape-clip")
     .map((item) => item.id), [selectedItems]);
@@ -432,14 +339,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
   const splittableSelectedClipIds = useTimelineStore(useShallow(state =>
     getSplittableTimelineItemIds(project, editableClipIds, state.playheadPosition),
   ));
-  const selectedMediaClipIds = useMemo(() => {
-    const mediaClipIds = new Set<string>();
-    for (const track of tracks) for (const clip of track.clips) mediaClipIds.add(clip.id);
-    return selectedClipIds.filter((clipId) => mediaClipIds.has(clipId));
-  }, [selectedClipIds, tracks]);
-  const canRippleDelete =
-    selectedMediaClipIds.length > 0 &&
-    selectedMediaClipIds.length === selectedClipIds.length && !editableSelection.blocked;
 
   const { getTitleEngine, getGraphicsEngine } = useEngineStore();
   const titleEngine = getTitleEngine();
@@ -539,6 +438,20 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     return Math.max(maxEnd, 60); // Minimum 60 seconds
   }, [tracks, allTextClips, allShapeClips]);
 
+  // Le temps du transport se met à jour sans re-rendre la timeline : un
+  // re-rendu à chaque déplacement de la tête de lecture casserait le budget
+  // de rendus (la tête de lecture seule doit se re-rendre).
+  useEffect(() => {
+    const updateTime = () => {
+      const el = timeRef.current;
+      if (el) el.textContent = `${formatClipchampTime(useTimelineStore.getState().playheadPosition)} / ${formatClipchampTime(timelineDuration)}`;
+    };
+    updateTime();
+    return useTimelineStore.subscribe((state, prev) => {
+      if (state.playheadPosition !== prev.playheadPosition) updateTime();
+    });
+  }, [timelineDuration]);
+
   const playheadSnapPoints = useMemo(() => {
     const points = new Set<number>();
     for (const track of tracks) {
@@ -560,7 +473,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
       height += getRowHeight(track.id, track.type, track.name);
     }
     return height;
-  }, [tracks, getRowHeight, trackHeight, trackHeights]);
+  }, [tracks, getRowHeight, trackHeights]);
 
   // A commit replaces `tracks`, but the heights rarely change: keep the previous Map when every
   // entry is equal so memoised clips (which receive it as a prop) do not all re-render.
@@ -576,7 +489,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     }
     previousTrackHeightsRef.current = map;
     return map;
-  }, [tracks, getTrackHeight, trackHeight, trackHeights]);
+  }, [tracks, getTrackHeight, trackHeights]);
 
   // Row heights include expanded automation lanes; clip drag maps the pointer to a track with these.
   // Kept stable across commits like trackHeightsMap, or every memoised clip re-renders on each edit.
@@ -590,7 +503,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     }
     previousRowHeightsRef.current = map;
     return map;
-  }, [tracks, getRowHeight, trackHeight, trackHeights]);
+  }, [tracks, getRowHeight, trackHeights]);
 
   useEffect(() => {
     const el = tracksRef.current;
@@ -642,7 +555,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     trackDragPointerYRef.current = e.clientY;
   }, []);
 
-  // Read at drop time so the callback (a prop of every TrackHeader) keeps one identity across edits.
+  // Read at drop time so the callback (a prop of every lane grip) keeps one identity across edits.
   const tracksRef2 = useRef(tracks);
   tracksRef2.current = tracks;
   const handleTrackDrop = useCallback(
@@ -666,14 +579,14 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
 
     const measure = () => {
       const element = containerRef.current;
-      if (element && element.clientWidth > 0) setViewportDimensions(Math.max(1,element.clientWidth - headerWidth),element.clientHeight);
+      if (element && element.clientWidth > 0) setViewportDimensions(Math.max(1, element.clientWidth), element.clientHeight);
     };
     measure();
     const observer = new ResizeObserver(measure);
 
     observer.observe(containerRef.current);
     return () => observer.disconnect();
-  }, [setViewportDimensions,headerWidth]);
+  }, [setViewportDimensions]);
 
   // Latest sources for the selection handler, read at click time: depending on `tracks` here would
   // hand every memoised clip a new `onSelect` on each commit and re-render them all.
@@ -794,21 +707,12 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
     await editTimelineSelection(explicitClipIds, "split", useTimelineStore.getState().playheadPosition);
   }, [explicitClipIds]);
 
-  const handleDelete = useCallback(async () => {
-    if (await editTimelineSelection(explicitClipIds, "delete")) clearSelection();
-  }, [explicitClipIds, clearSelection]);
-
-  const handleDuplicate = useCallback(async () => {
-    await editTimelineSelection(explicitClipIds, "duplicate");
-  }, [explicitClipIds]);
-
-  const handleRippleDelete = useCallback(async () => {
-    if (canRippleDelete && await editTimelineSelection(explicitClipIds, "ripple")) clearSelection();
-  }, [canRippleDelete, clearSelection, explicitClipIds]);
-
-  const handleTrimToPlayhead = useCallback(async (trimStart: boolean) => {
-    await editTimelineSelection(explicitClipIds, trimStart ? "trim-start" : "trim-end", useTimelineStore.getState().playheadPosition);
-  }, [explicitClipIds]);
+  const handleGoToStart = useCallback(() => {
+    const timeline = useTimelineStore.getState();
+    timeline.pause();
+    timeline.seekToStart();
+    timeline.scrollToPlayhead();
+  }, []);
 
   const handleBackgroundClick = useCallback(() => {
     if (suppressNextBackgroundClickRef.current) {
@@ -1033,464 +937,80 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
 
   const visualOrderTracks = useMemo(() => tracks, [tracks]);
   // Keep each stored row height intact; its last two pixels form the authored
-  // boundary between visual and audio sections in both synchronized columns.
+  // boundary between visual and audio sections.
   const audioDividerTrackIds = useMemo(() => new Set(tracks.filter((track, index) => track.type !== "audio" && tracks[index + 1]?.type === "audio").map(track => track.id)), [tracks]);
-  const addTrackItems = useMemo(
-    () => [
-      {
-        label: "Video",
-        icon: <Layers size={16} className="text-foreground" aria-hidden />,
-        onClick: () => addTrack("video", undefined, { mode: "standard", name: "Vidéo" }),
-      },
-      {
-        label: "Voice",
-        icon: <Music size={16} className="text-clip-audio" aria-hidden />,
-        onClick: () =>
-          addTrack("audio", undefined, {
-            mode: "standard",
-            role: "dialogue",
-            name: "Voix",
-          }),
-      },
-      {
-        label: "Music",
-        icon: <Music size={16} className="text-clip-audio" aria-hidden />,
-        onClick: () =>
-          addTrack("audio", undefined, {
-            mode: "standard",
-            role: "music",
-            name: "Musique",
-          }),
-      },
-      {
-        label: "Text",
-        icon: <Type size={16} className="text-clip-text" aria-hidden />,
-        onClick: () =>
-          addTrack("text", undefined, {
-            mode: "standard",
-            role: "captions",
-            name: "Texte",
-          }),
-      },
-    ],
-    [addTrack],
-  );
+  const isPlaying = playbackState === "playing";
+  const transportDisabled = !(timelineDuration > 0) || Boolean(playbackLockedReason);
 
-  const addTrackMenu = addTrackItems.map(item =>
-    <DropdownMenuItem key={item.label} onSelect={() => void item.onClick()}>{item.icon}{t(item.label)}</DropdownMenuItem>,
-  );
-
-  const timelineToolbar = (
-      <div className="workspace-timeline-toolbar">
-        {/* Façon Clipchamp : en-tête « Chronologie » avec recherche, zoom,
-            annuler/rétablir, aimant et ciseaux. */}
-        <span className="workspace-timeline-title"><Scissors size={16} aria-hidden />{t("Chronology")}</span>
-        <TLTool title={t("Search the timeline")} onClick={() => useUIStore.getState().openModal("search")}><Search size={16} /></TLTool>
+  // Façon Clipchamp : une seule rangée fine au-dessus de la règle — ciseaux
+  // à gauche, transport au centre (précédent, annuler, rétablir,
+  // lecture/pause, temps en minutes:secondes). Les outils avancés restent
+  // accessibles par leurs raccourcis clavier (B, R, Y…) et le menu
+  // contextuel ; l'aimant reste toujours activé, sans bouton.
+  const timelineHeader = (
+    <div className="workspace-timeline-header">
+      <div className="workspace-timeline-header-side">
+        <TLTool title={t("Split (S)")} onClick={handleSplit} disabled={splittableSelectedClipIds.length === 0}>
+          <Scissors size={16} aria-hidden />
+        </TLTool>
+      </div>
+      <div className="workspace-timeline-transport">
+        <TLTool title={t("Go to start (Home)")} onClick={handleGoToStart} disabled={transportDisabled}>
+          <PreviewTransportIcon name="start" />
+        </TLTool>
         <TLTool onClick={undo} disabled={!canUndo()} title={t("Undo (⌘Z)")}>
           <Undo2 size={16} aria-hidden />
         </TLTool>
         <TLTool onClick={redo} disabled={!canRedo()} title={t("Redo (⇧⌘Z)")}>
           <Redo2 size={16} aria-hidden />
         </TLTool>
-        <span className="workspace-toolbar-divider" />
-        <TLTool title={t("Selection tool (V)")} active={tool === "select"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("select")}><MousePointer2 size={17} /></TLTool>
-        <TLTool title={t("Blade tool (B)")} active={tool === "blade"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("blade")}><Scissors size={16} /></TLTool>
-        <TLTool title={t("Ripple trim (R)")} active={tool === "ripple"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("ripple")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4" /></svg></TLTool>
-        <TLTool title={t("Slip (Y)")} active={tool === "slip"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("slip")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7.5 6h9A1.5 1.5 0 0 1 18 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 16.5v-9A1.5 1.5 0 0 1 7.5 6zM2 12h3M19 12h3" /></svg></TLTool>
-        <TLTool title={t("Rolling edit (Shift+N)")} active={tool === "roll"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("roll")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 4v16M8 9l-4 3 4 3M16 9l4 3-4 3M4 12h16" /></svg></TLTool>
-        <TLTool title={t("Slide (U)")} active={tool === "slide"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("slide")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 7h6v10H9zM3 12h3M18 12h3M4.5 10.5 3 12l1.5 1.5M19.5 10.5 21 12l-1.5 1.5" /></svg></TLTool>
-        <TLTool title={t("Rate stretch (Shift+R)")} active={tool === "stretch"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("stretch")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 5v14M20 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3" /></svg></TLTool>
-        <span className="workspace-toolbar-divider" />
-        <TLTool title={t("Track select forward (A)")} active={tool === "trackSelectForward"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("trackSelectForward")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 5v14M8 12h12M16 8l4 4-4 4" /></svg></TLTool>
-        <TLTool title={t("Track select backward (Shift+A)")} active={tool === "trackSelectBackward"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("trackSelectBackward")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 5v14M16 12H4M8 8l-4 4 4 4" /></svg></TLTool>
-        <TLTool title={t("Hand tool (H)")} active={tool === "hand"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("hand")}><Hand size={16} /></TLTool>
-        <TLTool title={t("Zoom tool (Z)")} active={tool === "zoom"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("zoom")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5 16 16M11 8.5v5M8.5 11h5" /></svg></TLTool>
-        <span className="workspace-toolbar-divider" />
-        <TLTool title={snapSettings.enabled ? t("Snap on (N)") : t("Snap off (N)")} active={snapSettings.enabled} onClick={toggleSnap}><Magnet size={16} /></TLTool>
-        <TLTool title={scrubAudio ? t("Audio scrubbing on") : t("Audio scrubbing off")} active={scrubAudio} onClick={toggleScrubAudio}>{scrubAudio ? <Volume2 size={16} /> : <VolumeX size={16} />}</TLTool>
-        <TLTool title={t("Linked selection")} active={linkedSelection} onClick={() => useEditorWorkspaceStore.getState().setLinkedSelection(!linkedSelection)}><Link2 size={16} /></TLTool>
-        <TLTool title={t("Add marker (M)")} onClick={() => { void addMarkerAtPlayhead(); }}><Bookmark size={16} /></TLTool>
-        <TLTool title={t("Split (S)")} onClick={handleSplit} disabled={splittableSelectedClipIds.length === 0}><Columns2 size={16} /></TLTool>
-        <TLTool title={t("Delete (Del)")} onClick={handleDelete} disabled={editableClipIds.length===0}><Trash2 size={16} /></TLTool>
-        <EditPointTrimEntry />
-        <span className="workspace-toolbar-divider" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><ShadcnButton variant="ghost" size="sm" className="workspace-timeline-track-trigger"><Plus size={14} aria-hidden />{t("Track")}</ShadcnButton></DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="w-48">{addTrackMenu}</DropdownMenuContent>
-        </DropdownMenu>
-        <ShadcnPopover>
-          <PopoverTrigger asChild><ShadcnButton variant="ghost" size="icon-sm" aria-label={t("More timeline tools")}><MoreHorizontal size={16} /></ShadcnButton></PopoverTrigger>
-          <PopoverContent side="top" align="start" aria-label={t("More timeline tools")} className={cn("w-[720px] max-w-[calc(100vw-24px)] p-0", phone && "mobile-timeline-advanced-popover")}>
-          <div className="workspace-timeline-advanced">      <div className="flex items-center h-12 px-4 gap-4 bg-bg-1 border-b border-border shrink-0 relative z-50">
         <TLTool
-          onClick={handleSplit}
-          disabled={splittableSelectedClipIds.length === 0}
-          title={t("Split (S)")}
+          onClick={togglePlayback}
+          disabled={transportDisabled}
+          title={isPlaying ? t("Pause") : t("Play")}
         >
-          <Scissors size={16} aria-hidden />
+          {isPlaying ? <Pause size={16} fill="currentColor" aria-hidden /> : <PreviewTransportIcon name="play" size={16} />}
         </TLTool>
-        <TLTool
-          onClick={() => handleTrimToPlayhead(true)}
-          disabled={splittableSelectedClipIds.length === 0}
-          title={t("Trim start to playhead (Q)")}
-        >
-          <CornerDownLeft size={16} aria-hidden />
-        </TLTool>
-        <TLTool
-          onClick={() => handleTrimToPlayhead(false)}
-          disabled={splittableSelectedClipIds.length === 0}
-          title={t("Trim end to playhead (W)")}
-        >
-          <CornerDownRight size={16} aria-hidden />
-        </TLTool>
-        <TLTool
-          onClick={handleDelete}
-          disabled={editableClipIds.length === 0}
-          title={t("Delete (Del)")}
-        >
-          <Trash2 size={16} aria-hidden />
-        </TLTool>
-        <TLTool
-          onClick={handleDuplicate}
-          disabled={editableClipIds.length === 0}
-          title={t("Duplicate (⌘D)")}
-        >
-          <Copy size={16} aria-hidden />
-        </TLTool>
-        <TLTool
-          onClick={handleRippleDelete}
-          disabled={!canRippleDelete}
-          title={t("Ripple delete (⇧Del)")}
-        >
-          <Delete size={16} aria-hidden />
-        </TLTool>
-
-        <div className="w-px h-[18px] bg-border" />
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><ShadcnButton variant="ghost" size="sm"><Plus size={16} aria-hidden />{t("Add track")}<ChevronDownIcon size={9} className="text-fg-muted" aria-hidden /></ShadcnButton></DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="w-48">{addTrackMenu}</DropdownMenuContent>
-        </DropdownMenu>
-
-        <ShadcnPopover
-          open={showLayersPanel}
-          onOpenChange={(open) => {
-            setShowLayersPanel(open);
-            if (!open) {
-              finishTrackRename(false);
-              setPendingTrackDeleteId(null);
-            }
-          }}
-        >
-          <PopoverTrigger asChild>
-            <ShadcnButton variant="ghost" size="icon-sm" data-tip-bottom="Track layers" aria-label={t("Manage track layers")} title={t("Manage track layers")} className={showLayersPanel ? "bg-bg-2 text-fg-2" : "text-fg-muted"}><Layers size={16} aria-hidden /></ShadcnButton>
-          </PopoverTrigger>
-          <PopoverContent side="top" align="start" aria-label={t("Track layers")} className={cn("w-[340px] max-w-[calc(100vw-24px)] p-0", phone && "mobile-track-layers-popover")}>
-              <div className="flex items-center justify-between px-3 py-2.5 border-b border-border bg-bg-2">
-                <span className="text-xs font-semibold text-fg">{t("Track Layers")}</span>
-                <span className="text-[10px] tabular-nums text-fg-3">
-                  {filteredTrackEntries.length}/{tracks.length}
-                </span>
-              </div>
-              {pendingTrackDelete ? (
-                <div
-                  role="alertdialog"
-                  aria-label={t("Delete {name}", { name: pendingTrackDelete.name })}
-                  className="border-b border-danger/30 bg-danger/10 px-3 py-2.5"
-                >
-                  <p className="text-[11px] font-semibold text-danger">
-                    {t("Delete “")}{pendingTrackDelete.name}”?
-                  </p>
-                  <p className="mt-0.5 text-[10px] leading-relaxed text-fg-3">
-                    {t("Its clips will be removed. You can undo this action.")}
-                  </p>
-                  <div className="mt-2 flex justify-end gap-1.5">
-                    <ShadcnButton variant="ghost" size="sm"
-                      type="button"
-                      onClick={() => setPendingTrackDeleteId(null)}
-                      className="h-7 rounded-md border border-border bg-bg-1 px-2.5 text-[10px] font-semibold text-fg-2 hover:bg-hover"
-                    >
-                      {t("Cancel")}
-                    </ShadcnButton>
-                    <ShadcnButton variant="ghost" size="sm"
-                      type="button"
-                      onClick={() => {
-                        void removeTrack(pendingTrackDelete.id);
-                        setPendingTrackDeleteId(null);
-                      }}
-                      className="h-7 rounded-md bg-danger px-2.5 text-[10px] font-semibold text-white hover:opacity-90"
-                    >
-                      {t("Delete track")}
-                    </ShadcnButton>
-                  </div>
-                </div>
-              ) : null}
-              <div className="space-y-2 border-b border-border px-3 py-2.5">
-                <Input
-                  type="search"
-                  value={trackLayerQuery}
-                  onChange={(event) => setTrackLayerQuery(event.currentTarget.value)}
-                  placeholder={t("Search tracks")}
-                  aria-label={t("Search track layers")}
-                  className="h-8 w-full rounded-md border border-border bg-bg-1 px-2.5 text-[11px] text-fg outline-none placeholder:text-fg-muted focus:border-accent"
-                />
-                <div
-                  className="flex gap-1 overflow-x-auto pb-0.5"
-                  role="group"
-                  aria-label={t("Track layer types")}
-                >
-                  {TRACK_LAYER_FILTERS.map((filter) => {
-                    const count =
-                      filter.id === "all"
-                        ? tracks.length
-                        : tracks.filter((track) => track.type === filter.id).length;
-                    return (
-                      <ShadcnButton variant="ghost" size="sm"
-                        key={filter.id}
-                        type="button"
-                        aria-pressed={trackLayerFilter === filter.id}
-                        onClick={() => setTrackLayerFilter(filter.id)}
-                        className={`h-6 shrink-0 rounded-md border px-2 text-[9px] font-semibold transition-colors ${
-                          trackLayerFilter === filter.id
-                            ? "border-accent bg-accent-soft text-accent"
-                            : "border-border bg-bg-2 text-fg-3 hover:border-accent/50 hover:text-fg"
-                        }`}
-                      >
-                        {t(filter.label)} {count}
-                      </ShadcnButton>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="p-2 max-h-60 overflow-y-auto">
-                {tracks.length === 0 ? (
-                  <span className="font-normal text-xs text-fg-muted text-center py-6">
-                    {t("No tracks yet")}
-                  </span>
-                ) : filteredTrackEntries.length === 0 ? (
-                  <span className="font-normal block py-6 text-center text-xs text-fg-muted"
-                  >
-                    {t("No tracks match your filters")}
-                  </span>
-                ) : (
-                  <div className="space-y-0.5">
-                    {filteredTrackEntries.map(({ track, index }) => {
-                      const info = getTrackInfo(track, index);
-                      const name = track.name || info.label;
-                      const isVisual = trackHasVisualItems(project, track.id);
-                      const isAudio = trackHasAudioItems(project, track.id);
-                      return (
-                        <div data-track-layer
-                          key={track.id}
-                          className="flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-hover group transition-colors cursor-default"
-                        >
-                          <div
-                            className={`w-7 h-7 rounded-md flex items-center justify-center ${info.bgLight}`}
-                          >
-                            <info.icon size={14} className={info.textColor} aria-hidden />
-                          </div>
-                          {renamingTrackId === track.id ? (
-                            <Input
-                              autoFocus
-                              aria-label={t("Rename {name}", { name })}
-                              value={trackNameDraft}
-                              onChange={(event) =>
-                                setTrackNameDraft(event.currentTarget.value)
-                              }
-                              onBlur={() => finishTrackRename(true)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  event.preventDefault();
-                                  finishTrackRename(true);
-                                } else if (event.key === "Escape") {
-                                  event.preventDefault();
-                                  finishTrackRename(false);
-                                }
-                              }}
-                              className="h-7 min-w-0 flex-1 rounded-md border border-accent bg-bg-1 px-2 text-[11px] font-medium text-fg outline-none"
-                            />
-                          ) : (
-                            <span
-                              className="flex-1 truncate text-[11px] font-medium text-fg"
-                              onDoubleClick={() => startTrackRename(track.id, name)}
-                            >
-                              {name}
-                            </span>
-                          )}
-                          <div data-track-layer-actions className="flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                            {phone && track.clips.some(clip => clip.keyframes?.length) && <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={expandedTracks.has(track.id)} onClick={() => useTimelineStore.getState().toggleTrackExpanded(track.id)} type="button" aria-label={expandedTracks.has(track.id) ? t("Collapse keyframes for {name}", { name }) : t("Expand keyframes for {name}", { name })} title={expandedTracks.has(track.id) ? t("Collapse keyframes for {name}", { name }) : t("Expand keyframes for {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
-                              {<ChevronDown size={12} aria-hidden />}
-                            </ShadcnButton>}
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => startTrackRename(track.id, name)} type="button" aria-label={t("Rename {name}", { name })} title={t("Rename {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
-                              {<Pencil size={12} aria-hidden />}
-                            </ShadcnButton>
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => void duplicateTrack(track.id)} type="button" aria-label={t("Duplicate {name}", { name })} title={t("Duplicate {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
-                              {<Copy size={12} aria-hidden />}
-                            </ShadcnButton>
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() => setPendingTrackDeleteId(track.id)} type="button" aria-label={t("Delete {name}", { name })} title={t("Delete {name}", { name })} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
-                              {<Trash2 size={12} aria-hidden />}
-                            </ShadcnButton>
-                            {isVisual ? (
-                              <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.hidden} onClick={() => void hideTrack(track.id, !track.hidden)} type="button" aria-label={t("Hide {name}", { name })} title={t("Hide {name}", { name })} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.hidden ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
-                                {track.hidden ? (
-                                    <EyeOff size={12} aria-hidden />
-                                  ) : (
-                                    <Eye size={12} aria-hidden />
-                                  )}
-                              </ShadcnButton>
-                            ) : null}
-                            {isAudio ? (
-                              <>
-                                <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.muted} onClick={() => void muteTrack(track.id, !track.muted)} type="button" aria-label={t("Mute {name}", { name })} title={t("Mute {name}", { name })} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.muted ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
-                                  {track.muted ? (
-                                      <VolumeX size={12} aria-hidden />
-                                    ) : (
-                                      <Volume2 size={12} aria-hidden />
-                                    )}
-                                </ShadcnButton>
-                                <ShadcnButton variant="ghost" size="sm"
-                                  type="button"
-                                  aria-label={t("Solo {name}", { name })}
-                                  aria-pressed={track.solo}
-                                  onClick={() => void soloTrack(track.id, !track.solo)}
-                                  className={`flex h-7 min-w-7 items-center justify-center rounded-md px-1 text-[10px] font-black transition-colors ${
-                                    track.solo
-                                      ? "bg-status-warning text-black"
-                                      : "text-fg-muted hover:bg-hover hover:text-fg"
-                                  }`}
-                                >
-                                  S
-                                </ShadcnButton>
-                                <ShadcnButton variant="ghost" size="sm"
-                                  type="button"
-                                  aria-label={t("Solo safe {name}", { name })}
-                                  title={t("Solo safe: stays audible when other tracks are soloed")}
-                                  aria-pressed={!!track.soloSafe}
-                                  onClick={() => void setTrackSoloSafe(track.id, !track.soloSafe)}
-                                  className={`flex h-7 min-w-7 items-center justify-center rounded-md px-1 text-[10px] font-black transition-colors ${
-                                    track.soloSafe
-                                      ? "bg-accent text-bg hover:bg-accent/90"
-                                      : "text-fg-muted hover:bg-hover hover:text-fg"
-                                  }`}
-                                >
-                                  SF
-                                </ShadcnButton>
-                              </>
-                            ) : null}
-                            <ShadcnButton variant="ghost" size="icon-sm" aria-pressed={track.locked} onClick={() => void lockTrack(track.id, !track.locked)} type="button" aria-label={t("Lock {name}", { name })} title={t("Lock {name}", { name })} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", (track.locked ? "border border-border bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg" : "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg"))}>
-                              {track.locked ? (
-                                  <Unlock size={12} aria-hidden />
-                                ) : (
-                                  <Lock size={12} aria-hidden />
-                                )}
-                            </ShadcnButton>
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() =>
-                                index > 0 && reorderTrack(track.id, index - 1)
-                              } type="button" aria-label={t("Move {name} up", { name })} title={t("Move {name} up", { name })} disabled={(index === 0)} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
-                              {<ChevronUp size={12} aria-hidden />}
-                            </ShadcnButton>
-                            <ShadcnButton variant="ghost" size="icon-sm" onClick={() =>
-                                index < tracks.length - 1 &&
-                                reorderTrack(track.id, index + 1)
-                              } type="button" aria-label={t("Move {name} down", { name })} title={t("Move {name} down", { name })} disabled={(index === tracks.length - 1)} className="inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-7 w-7 bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg">
-                              {<ChevronDown size={12} aria-hidden />}
-                            </ShadcnButton>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-          </PopoverContent>
-        </ShadcnPopover>
-
-        <CaptionBatchSelectButton />
-
-        <div className="ml-auto flex items-center gap-3">
-          {/* Zoom control (minus / violet slider track + knob / plus) */}
-          <div className="flex items-center gap-2.5">
-            <TLTool onClick={zoomOut} title={t("Zoom out")}>
-              <ZoomOut size={16} aria-hidden />
-            </TLTool>
-            <Slider
-              aria-label={t("Advanced timeline zoom")}
-              aria-valuetext={t("{value} pixels per second", { value: Math.round(pixelsPerSecond) })}
-              min={ZOOM_PRESETS.MIN}
-              max={ZOOM_PRESETS.MAX}
-              step={1}
-              value={[pixelsPerSecond]}
-              onValueChange={([value]) => setZoom(value)}
-              className="workspace-timeline-advanced-zoom"
-            />
-            <TLTool onClick={zoomIn} title={t("Zoom in")}>
-              <ZoomIn size={16} aria-hidden />
-            </TLTool>
-          </div>
-
-          <div className="w-px h-[18px] bg-border" />
-
-          <div className="flex items-center gap-1">
-            <TLTool
-              onClick={toggleSnap}
-              active={snapSettings.enabled}
-              title={snapSettings.enabled ? t("Snap on (N)") : t("Snap off (N)")}
-            >
-              <Magnet size={16} />
-            </TLTool>
-            <TLTool
-              onClick={toggleScrubAudio}
-              active={scrubAudio}
-              title={scrubAudio ? t("Audio scrubbing on") : t("Audio scrubbing off")}
-            >
-              {scrubAudio ? <Volume2 size={16} /> : <VolumeX size={16} />}
-            </TLTool>
-
-            <TLTool
-              onClick={() => {
-                if (phone) { setPhoneTrackScale(1.35); return; }
-                setTrackHeight(64);
-                useTimelineStore.setState({ trackHeights: {} });
-              }}
-              active={phone ? phoneTrackScale > 1 : trackHeight >= 52}
-              title={t("Large tracks")}
-            >
-              <Rows3 size={16} />
-            </TLTool>
-            <TLTool
-              onClick={() => {
-                if (phone) { setPhoneTrackScale(1); return; }
-                setTrackHeight(40);
-                useTimelineStore.setState({ trackHeights: {} });
-              }}
-              active={phone ? phoneTrackScale === 1 : trackHeight < 52}
-              title={t("Compact tracks")}
-            >
-              <Rows2 size={16} />
-            </TLTool>
-
-            <TLTool
-              onClick={toggleTimelineMaximized}
-              active={timelineMaximized}
-              title={
-                timelineMaximized
-                  ? t("Restore layout")
-                  : t("Maximize timeline (more room)")
-              }
-            >
-              {timelineMaximized ? (
-                <Minimize2 size={16} />
-              ) : (
-                <Maximize2 size={16} />
-              )}
-            </TLTool>
-          </div>
-        </div>
-      </div></div>
-          </PopoverContent>
-        </ShadcnPopover>
-        <Slider aria-label={t("Timeline zoom")} className="workspace-timeline-zoom" min={ZOOM_PRESETS.MIN} max={ZOOM_PRESETS.MAX} value={[pixelsPerSecond]} onValueChange={([value]) => setZoom(value)} />
+        <span ref={timeRef} className="workspace-timeline-time tabular-nums" aria-label={t("Playhead time")}>
+          {formatClipchampTime(useTimelineStore.getState().playheadPosition)} / {formatClipchampTime(timelineDuration)}
+        </span>
       </div>
+      <div className="workspace-timeline-header-side" />
+    </div>
+  );
+
+  // Façon Clipchamp : le zoom vit en bas à droite de la timeline — 4 petites
+  // icônes (arrière, avant, ajuster à la fenêtre, plein écran). Le « + »
+  // discret ajoute une piste en bas de la liste, comme avant.
+  const timelineFooter = (
+    <div className="workspace-timeline-footer">
+      <ShadcnButton variant="ghost" size="sm"
+        type="button"
+        onClick={() => addTrack("video", undefined, { mode: "standard" })}
+        className="flex h-7 items-center justify-center gap-1.5 rounded-[7px] border border-dashed border-border-strong px-2.5 text-fg-muted hover:text-fg-2 hover:border-fg-3 transition-colors"
+        aria-label={t("Add track")}
+      >
+        <Plus size={16} aria-hidden />
+      </ShadcnButton>
+      <div className="workspace-timeline-zoom-controls">
+        <TLTool onClick={zoomOut} title={t("Zoom out")}>
+          <ZoomOut size={16} aria-hidden />
+        </TLTool>
+        <TLTool onClick={zoomIn} title={t("Zoom in")}>
+          <ZoomIn size={16} aria-hidden />
+        </TLTool>
+        <TLTool onClick={() => zoomToFit(timelineDuration)} title={t("Fit timeline")}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 4v16M19 4v16M8 12h8M11 9l-3 3 3 3M13 9l3 3-3 3" /></svg>
+        </TLTool>
+        <TLTool
+          onClick={toggleTimelineMaximized}
+          active={timelineMaximized}
+          title={timelineMaximized ? t("Restore layout") : t("Maximize timeline (more room)")}
+        >
+          {timelineMaximized ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
+        </TLTool>
+      </div>
+    </div>
   );
 
   return (
@@ -1499,15 +1019,15 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
       data-phone-timeline={phone || undefined}
       className="h-full bg-tl-bg flex flex-col min-h-0 relative overflow-hidden"
     >
-      {/* ── Timeline toolbar (48px line-icon tools + violet zoom slider) ── */}
+      {/* ── Timeline header façon Clipchamp : ciseaux + transport ── */}
       {phone ? <ShadcnPopover open={phoneOptionsOpen} onOpenChange={setPhoneOptionsOpen}>
         <PopoverTrigger asChild><ShadcnButton type="button" variant="ghost" size="icon" className="mobile-timeline-add" aria-label={t("Add media or open timeline tools")}><Plus size={20} aria-hidden /></ShadcnButton></PopoverTrigger>
         <PopoverContent side="bottom" align="end" className="mobile-timeline-options">
           {onOpenMedia && <ShadcnButton type="button" variant="secondary" className="mobile-timeline-import" onClick={() => { setPhoneOptionsOpen(false); useEditorWorkspaceStore.getState().setSection("media"); onOpenMedia(); }}><Plus size={16} aria-hidden />{t("Add media")}</ShadcnButton>}
           <TimelineRangeActions duration={project.timeline.duration} frameRate={project.settings.frameRate} />
-          {timelineToolbar}
+          {timelineHeader}
         </PopoverContent>
-      </ShadcnPopover> : timelineToolbar}
+      </ShadcnPopover> : timelineHeader}
 
       <div
         ref={containerRef}
@@ -1515,9 +1035,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
         onClick={handleBackgroundClick}
       >
         <div className="workspace-timeline-ruler-row flex shrink-0">
-          <div hidden={phone} style={{ width: headerWidth, height: (compact ? 44 : 26) + RENDER_STATUS_BAR_HEIGHT, paddingTop: RENDER_STATUS_BAR_HEIGHT }} className="bg-bg-1 border-b border-r border-border shrink-0">
-            <TimelineRangeActions duration={project.timeline.duration} frameRate={project.settings.frameRate} />
-          </div>
           <div className="flex-1 overflow-hidden relative bg-bg-1">
             <div
               style={{
@@ -1561,65 +1078,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
 
         <div className="flex-1 flex overflow-hidden">
           <div
-            ref={trackHeadersRef}
-            data-testid="timeline-track-headers-scroll"
-            hidden={phone}
-            style={{ width: headerWidth }}
-            className="bg-bg-1 border-r border-border shrink-0 z-20 overflow-y-auto overflow-x-hidden scrollbar-none overscroll-contain"
-            onDragOverCapture={handleTrackDragOver}
-            onScroll={(e) => {
-              const nextScrollTop = e.currentTarget.scrollTop;
-              const timeline = tracksRef.current;
-              if (timeline && Math.abs(timeline.scrollTop - nextScrollTop) > 0.5) {
-                timeline.scrollTop = nextScrollTop;
-              }
-              setScrollY(nextScrollTop);
-            }}
-          >
-            <div className="flex flex-col">
-              {visualOrderTracks.map((track, i) => {
-                const keyframeCount = track.clips.reduce(
-                  (sum, clip) => sum + (clip.keyframes?.length || 0),
-                  0
-                );
-                return (
-                  <div
-                    key={track.id}
-                    className={draggedTrackId === track.id ? "opacity-50" : ""}
-                  >
-                    <TrackHeader
-                      track={track}
-                      active={track.id === primarySelectedTrackId}
-                      audioDivider={audioDividerTrackIds.has(track.id)}
-                      index={i}
-                      onDragStart={handleTrackDragStart}
-                      onDragOver={handleTrackDragOver}
-                      onDrop={handleTrackDrop}
-                      onDragEnd={stopTrackDrag}
-                      keyframeCount={keyframeCount}
-                    />
-                    {!phone && automationLaneTracks[track.id] ? <TrackAutomationHeaderRows track={track} /> : null}
-                  </div>
-                );
-              })}
-              <ShadcnButton variant="ghost" size="sm"
-                type="button"
-                onClick={() =>
-                  addTrack("video", undefined, { mode: "standard" })
-                }
-                className="mx-3 my-1 h-7 flex items-center justify-center gap-1.5 rounded-[7px] border border-dashed border-border-strong text-fg-muted hover:text-fg-2 hover:border-fg-3 transition-colors"
-                aria-label={t("Add track")}
-              >
-                <Plus size={16} aria-hidden />
-              </ShadcnButton>
-              <div
-                aria-hidden="true"
-                style={{ height: TIMELINE_SCROLLBAR_SIZE }}
-              />
-            </div>
-          </div>
-
-          <div
             ref={tracksRef}
             data-testid="timeline-tracks-scroll"
             data-timeline-tool={tool}
@@ -1629,10 +1087,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
               setScrollX(e.currentTarget.scrollLeft);
               onPhoneScroll(e.currentTarget.scrollLeft);
               const nextScrollTop = e.currentTarget.scrollTop;
-              const headers = trackHeadersRef.current;
-              if (headers && Math.abs(headers.scrollTop - nextScrollTop) > 0.5) {
-                headers.scrollTop = nextScrollTop;
-              }
               setScrollY(nextScrollTop);
             }}
             onMouseDown={handleBoxSelectionStart}
@@ -1793,6 +1247,11 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                   scrollX={Math.floor((phone ? phoneDecorationScroll(scrollX) : scrollX) / LANE_SCROLL_BUCKET) * LANE_SCROLL_BUCKET}
                   trackHeight={getTrackHeight(track.id, track.type, track.name)}
                   onResizeTrack={setTrackHeightById}
+                  draggedTrackId={draggedTrackId}
+                  onTrackDragStart={handleTrackDragStart}
+                  onTrackDragOver={handleTrackDragOver}
+                  onTrackDrop={handleTrackDrop}
+                  onTrackDragEnd={stopTrackDrag}
                   onKeyframeSelect={handleKeyframeSelect}
                   onKeyframeMove={handleKeyframeMove}
                   onKeyframeDelete={handleKeyframeDelete}
@@ -1868,11 +1327,12 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
           </div>
         </div>
 
-        {!phone && <RemotePlayheads pixelsPerSecond={pixelsPerSecond} scrollX={scrollX} headerOffset={headerWidth} />}
+        {!phone && timelineFooter}
+        {!phone && <RemotePlayheads pixelsPerSecond={pixelsPerSecond} scrollX={scrollX} headerOffset={0} />}
         <Playhead
           pixelsPerSecond={pixelsPerSecond}
           scrollX={scrollX}
-          headerOffset={headerWidth}
+          headerOffset={0}
           phone={phone}
           phoneHeight={Math.max(166, totalTracksHeight + 6)}
         />
