@@ -38,8 +38,15 @@ export function isPlainVideoClip(clip: Clip, hasMask = false): boolean {
   );
 }
 
-/** How far (seconds) an anchor may be from the target and still be shown. */
-export const APPROXIMATION_MAX_DISTANCE = 2;
+/**
+ * How far (seconds) an anchor may be from the target and still be shown.
+ * Kept small on purpose: the preview must show the frame at the playhead,
+ * and an approximation painted from an anchor seconds away is a visibly
+ * wrong picture (the playhead points at one moment, the canvas shows
+ * another). Half a second is the widest offset that still reads as "the
+ * frame at the cursor" while the exact decode catches up.
+ */
+export const APPROXIMATION_MAX_DISTANCE = 0.5;
 /** Exact decodes slower than this get an approximation painted first. */
 export const APPROXIMATION_DELAY_MS = 20;
 

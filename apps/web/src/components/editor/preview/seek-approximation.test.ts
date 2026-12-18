@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Clip } from "@openreel/core";
-import { isPlainVideoClip } from "./seek-approximation";
+import {
+  APPROXIMATION_DELAY_MS,
+  APPROXIMATION_MAX_DISTANCE,
+  isPlainVideoClip,
+} from "./seek-approximation";
 
 const plain = (over: Partial<Clip> = {}): Clip => ({
   id: "c",
@@ -22,6 +26,21 @@ const plain = (over: Partial<Clip> = {}): Clip => ({
   volume: 1,
   keyframes: [],
   ...over,
+});
+
+describe("seek approximation bounds", () => {
+  it("never paints a frame far from the playhead (the preview is the cursor)", () => {
+    // An approximation painted from an anchor seconds away is a visibly
+    // wrong picture: the playhead points at one moment, the canvas shows
+    // another. Half a second is the widest offset that still reads as
+    // "the frame at the cursor" while the exact decode catches up.
+    expect(APPROXIMATION_MAX_DISTANCE).toBeLessThanOrEqual(0.5);
+    expect(APPROXIMATION_MAX_DISTANCE).toBeGreaterThan(0);
+  });
+
+  it("only fires after a short delay, so a fast exact decode wins", () => {
+    expect(APPROXIMATION_DELAY_MS).toBeLessThanOrEqual(50);
+  });
 });
 
 describe("isPlainVideoClip", () => {

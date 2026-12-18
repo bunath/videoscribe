@@ -239,7 +239,7 @@ export const MediaItemContextMenu: React.FC<{
     >
       <ContextMenuTrigger asChild><div className="contents">{children}</div></ContextMenuTrigger>
       <ContextMenuContent className="w-[230px] [&_[role=menuitem]]:text-xs" data-testid="media-context-menu">
-        <ContextMenuItem onSelect={onOpenInSource}>{t("Open in Source monitor")}</ContextMenuItem>
+        <ContextMenuItem onSelect={onOpenInSource}>{t("Preview media")}</ContextMenuItem>
         <ContextMenuItem onSelect={onAddToTimeline}>{t("Add to timeline")}</ContextMenuItem>
         {item.type !== "image" && <ContextMenuItem data-testid="media-audio-channels" onSelect={() => { openSourceChannelsFor(selectedAudioMediaIds().includes(item.id) ? selectedAudioMediaIds() : [item.id]); }}>{t("Audio channels…")}</ContextMenuItem>}
         <MergeClipsItems />

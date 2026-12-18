@@ -5,6 +5,10 @@ import {
   subscribeWithSelector,
   type PersistStorage,
 } from "zustand/middleware";
+import { useMediaCheckStore } from "./media-check-store";
+
+/** Any playhead move returns the preview to the timeline (clears a media check). */
+const clearMediaCheck = () => useMediaCheckStore.getState().clear();
 
 export const TIMELINE_WORKSPACE_STORAGE_KEY = "openreel-timeline-workspace";
 
@@ -190,29 +194,35 @@ export const useTimelineStore = create<TimelineState>()(
     },
 
     setPlayheadPosition: (position: number) => {
+      clearMediaCheck();
       set({ playheadPosition: Math.max(0, position) });
     },
 
     seekTo: (position: number) => {
+      clearMediaCheck();
       const clampedPosition = Math.max(0, position);
       set({ playheadPosition: clampedPosition });
     },
 
     seekRelative: (delta: number) => {
+      clearMediaCheck();
       const { playheadPosition } = get();
       const newPosition = Math.max(0, playheadPosition + delta);
       set({ playheadPosition: newPosition });
     },
 
     seekToStart: () => {
+      clearMediaCheck();
       set({ playheadPosition: 0 });
     },
 
     seekToEnd: (duration: number) => {
+      clearMediaCheck();
       set({ playheadPosition: duration });
     },
 
     startScrubbing: (position: number) => {
+      clearMediaCheck();
       set({
         isScrubbing: true,
         scrubPosition: position,
@@ -223,6 +233,7 @@ export const useTimelineStore = create<TimelineState>()(
     updateScrubPosition: (position: number) => {
       const { isScrubbing } = get();
       if (isScrubbing) {
+        clearMediaCheck();
         const clampedPosition = Math.max(0, position);
         set({
           scrubPosition: clampedPosition,
@@ -232,6 +243,7 @@ export const useTimelineStore = create<TimelineState>()(
     },
 
     endScrubbing: () => {
+      clearMediaCheck();
       const { scrubPosition } = get();
       set({
         isScrubbing: false,

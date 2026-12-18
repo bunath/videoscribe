@@ -7,6 +7,7 @@ import { createEmptyProject } from "../../stores/project/project-helpers";
 import { useProjectStore } from "../../stores/project-store";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { useUIStore } from "../../stores/ui-store";
+import { useMediaCheckStore } from "../../stores/media-check-store";
 import { useSourceMonitorStore } from "../../stores/source-monitor-store";
 
 const media: MediaItem[] = ["First video", "Second video"].map((name, index) => ({
@@ -57,10 +58,13 @@ describe("asset selection and insertion", () => {
     }
     act(() => useTimelineStore.getState().setPlayheadPosition(9.25));
     expect(commits).not.toHaveBeenCalled();
-    // Double-click loads the Source monitor; it does not touch the timeline.
+    // Double-click previews the media big in the Program preview (a
+    // temporary media check); it does not touch the timeline and does not
+    // open the Source monitor.
     fireEvent.doubleClick(view.getByRole("button", { name: "Select media Asset 0" }));
     expect(insert).not.toHaveBeenCalled();
-    expect(useSourceMonitorStore.getState()).toMatchObject({ tab: "source", mediaId: "asset-0" });
+    expect(useMediaCheckStore.getState().mediaId).toBe("asset-0");
+    expect(useSourceMonitorStore.getState()).toMatchObject({ tab: "program", mediaId: null });
     // The actions menu places it at the current time.
     fireEvent.keyDown(view.getByRole("button", { name: "Media actions for Asset 0" }), { key: "ArrowDown" });
     fireEvent.click(await view.findByRole("menuitem", { name: "Add to timeline" }));
