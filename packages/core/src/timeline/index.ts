@@ -32,7 +32,7 @@ export {
   type ResolvedTimelineItem,
 } from "./timeline-items";
 
-export { resolveTimelinePlacement, createTimelinePlacementPlanner, type TimelinePlacementPlanner } from "./timeline-placement";
+export { resolveTimelinePlacement, createTimelinePlacementPlanner, trackAcceptsMedia, trackTypeForMedia, type TimelinePlacementPlanner, type PlacementMediaType } from "./timeline-placement";
 
 export {
   MAIN_SEQUENCE_ID,
