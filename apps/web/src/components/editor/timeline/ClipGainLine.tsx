@@ -399,7 +399,7 @@ function ClipGainLineImpl({ clip, width, height, locked, music = false, onCommit
       {tip && (
         <div
           data-gain-tip
-          className="absolute rounded-sm px-1 text-[10px] leading-4 font-medium tabular-nums bg-black/80 text-white whitespace-nowrap"
+          className="absolute rounded-sm border border-border bg-bg-1 px-1 text-[10px] leading-4 font-medium tabular-nums text-fg shadow-md whitespace-nowrap"
           style={{ left: tipLeft, top: tipTop }}
         >
           {tip.text}

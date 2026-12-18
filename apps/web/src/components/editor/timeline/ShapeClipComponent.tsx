@@ -256,7 +256,6 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
           : "Sticker"
         : "SVG";
   const IconComponent = isShape ? Shapes : isSticker ? Smile : FileCode;
-  const colorClass = isShape ? "green" : isSticker ? "pink" : "green";
 
   const isInteracting = isDragging || isTrimming;
   const clipType = isShape ? "shape" : isSticker ? (shapeClip.type === "emoji" ? "emoji" : "sticker") : "svg";
@@ -289,9 +288,9 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
             isDragging ? "cursor-grabbing opacity-75" : ""
           } ${
             isSelected
-              ? `ring-2 ring-${colorClass}-400 border-${colorClass}-400 z-10`
-              : `border-${colorClass}-500/30 hover:border-${colorClass}-500/60 hover:brightness-110`
-          } bg-${colorClass}-500/20 border`}
+              ? `ring-2 ring-accent border-accent z-10`
+              : `border-accent/30 hover:border-accent/60 hover:brightness-110`
+          } bg-accent-soft border`}
           style={{
             transform: `translateX(${left}px)`,
             width: `max(1px, calc(${Math.max(width, 40)}px - var(--timeline-clip-inset, 0px) * 2))`,
@@ -306,32 +305,32 @@ const ShapeClipComponentImpl: React.FC<ShapeClipComponentProps> = ({
             aria-label={t("Trim start")}
             onPointerDown={(event) => touchGesture.start(event, (e) => handleTrimStart(e, "left"))}
             className={`absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize z-20 flex items-center justify-center transition-opacity ${
-              isSelected ? "opacity-100 bg-green-400" : `opacity-0 group-hover:opacity-100 hover:bg-${colorClass}-400/50`
+              isSelected ? "opacity-100 bg-accent" : `opacity-0 group-hover:opacity-100 hover:bg-accent/50`
             }`}
             style={{ borderRadius: "6px 0 0 6px" }}
             onMouseDown={(e) => handleTrimStart(e, "left")}
           >
-            {isSelected && <div className="w-0.5 h-3 bg-green-900/60 rounded-full" />}
+            {isSelected && <div className="w-0.5 h-3 bg-accent-fg/60 rounded-full" />}
           </div>
           <div
             data-timeline-trim="right"
             aria-label={t("Trim end")}
             onPointerDown={(event) => touchGesture.start(event, (e) => handleTrimStart(e, "right"))}
             className={`absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize z-20 flex items-center justify-center transition-opacity ${
-              isSelected ? "opacity-100 bg-green-400" : `opacity-0 group-hover:opacity-100 hover:bg-${colorClass}-400/50`
+              isSelected ? "opacity-100 bg-accent" : `opacity-0 group-hover:opacity-100 hover:bg-accent/50`
             }`}
             style={{ borderRadius: "0 6px 6px 0" }}
             onMouseDown={(e) => handleTrimStart(e, "right")}
           >
-            {isSelected && <div className="w-0.5 h-3 bg-green-900/60 rounded-full" />}
+            {isSelected && <div className="w-0.5 h-3 bg-accent-fg/60 rounded-full" />}
           </div>
           <div className="w-full h-full flex items-center gap-1 px-3">
             <IconComponent
               size={12}
-              className={`text-${colorClass}-400 flex-shrink-0`}
+              className={`text-accent flex-shrink-0`}
             />
             <span
-              className={`text-[10px] font-medium text-${colorClass}-200 truncate`}
+              className={`text-[10px] font-medium text-fg truncate`}
             >
               {shapeLabel}
             </span>

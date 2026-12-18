@@ -13,7 +13,6 @@ import {
   ScrollArea,
 } from "@openreel/ui";
 import { useProjectStore } from "../../stores/project-store";
-import { useThemeStore } from "../../stores/theme-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useTimelineStore } from "../../stores/timeline-store";
@@ -65,7 +64,6 @@ export function WorkspaceSettingsPanel() {
   const projectSettings = useProjectStore((s) => s.project.settings);
   const backgroundColor = useProjectStore((s) => s.project.timeline.layoutBackgroundColor);
   const update = useProjectStore((s) => s.updateSettings);
-  const theme = useThemeStore();
   const autoSave = useSettingsStore((s) => s.autoSave);
   const autoSaveInterval = useSettingsStore((s) => s.autoSaveInterval);
   const waveforms = useUIStore((s) => s.showWaveforms);
@@ -202,27 +200,6 @@ export function WorkspaceSettingsPanel() {
               <div className="workspace-setting-row">
                 <span>{t("Language")}</span>
                 <EditorLanguageSelect />
-              </div>
-              <div className="workspace-setting-row workspace-theme-row">
-                <span>{t("Theme")}</span>
-                <div className="workspace-theme-options">
-                  {(
-                    [
-                      ["dark", "Dark"],
-                      ["light", "Light"],
-                      ["auto", "System"],
-                    ] as const
-                  ).map(([v, label]) => (
-                    <Button
-                      key={v}
-                      variant="ghost"
-                      aria-pressed={theme.mode === v}
-                      onClick={() => theme.setMode(v)}
-                    >
-                      {t(label)}
-                    </Button>
-                  ))}
-                </div>
               </div>
               <label className="workspace-switch-row">
                 <span>{t("Auto-save every")} {autoSaveInterval === 1 ? t("minute") : t("{count} minutes", { count: autoSaveInterval })}</span>
