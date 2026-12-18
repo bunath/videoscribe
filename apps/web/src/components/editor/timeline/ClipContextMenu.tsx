@@ -242,9 +242,9 @@ export function ClipContextMenu({
   };
 
   const getClipTypeIcon = () => {
-    if (isVideo) return <Film size={14} className="text-primary" aria-hidden />;
-    if (isAudio) return <Volume2 size={14} className="text-blue-400" aria-hidden />;
-    if (isImage) return <Image size={14} className="text-primary" aria-hidden />;
+    if (isVideo) return <Film size={14} className="text-accent" aria-hidden />;
+    if (isAudio) return <Volume2 size={14} className="text-accent" aria-hidden />;
+    if (isImage) return <Image size={14} className="text-accent" aria-hidden />;
     return null;
   };
 
