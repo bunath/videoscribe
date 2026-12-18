@@ -454,19 +454,20 @@ describe("ProjectStore", () => {
 
   describe("project loading", () => {
 
-    it("places media on the exact newly created track when default empty tracks already exist", async () => {
+    it("starts a new project with no tracks and places media on one freshly created track", async () => {
       await useProjectStore.getState().createNewProject("Placement regression");
       const before = useProjectStore.getState().project;
-      expect(before.timeline.tracks.map(track => track.name)).toEqual(["Titles","B-roll","Main","Dialogue","Music"]);
+      expect(before.timeline.tracks).toEqual([]);
       const media: MediaItem = {id:"placement-video",name:"Placement.mp4",type:"video",fileHandle:null,blob:null,metadata:{duration:5,width:1920,height:1080,frameRate:30,codec:"h264",sampleRate:48000,channels:2,fileSize:1},thumbnailUrl:null,waveformData:null};
       useProjectStore.setState({project:{...before,mediaLibrary:{items:[media]}}});
       const result = await useProjectStore.getState().addClipToNewTrack(media.id,2);
       expect(result.success).toBe(true);
       const after = useProjectStore.getState().project;
-      const created = after.timeline.tracks.find(track => !before.timeline.tracks.some(existing => existing.id === track.id));
+      expect(after.timeline.tracks).toHaveLength(1);
+      const created = after.timeline.tracks[0];
+      expect(created?.type).toBe("video");
       expect(created?.clips).toHaveLength(1);
       expect(created?.clips[0]).toMatchObject({mediaId:media.id,startTime:2,trackId:created?.id});
-      expect(after.timeline.tracks.filter(track => before.timeline.tracks.some(existing => existing.id === track.id)).every(track => track.clips.length === 0)).toBe(true);
     });
 
   });
@@ -714,6 +715,154 @@ describe("ProjectStore", () => {
         trackId: "target",
         startTime: 0,
       });
+    });
+  });
+
+  describe("dynamic timeline (Clipchamp: empty start, tracks created on demand)", () => {
+    const mediaItem = (id: string, type: "video" | "audio" | "image"): MediaItem => ({
+      id,
+      name: `${id}.${type === "audio" ? "mp3" : type === "image" ? "png" : "mp4"}`,
+      type,
+      fileHandle: null,
+      blob: null,
+      metadata: {
+        duration: type === "image" ? 0 : 5,
+        width: 1920,
+        height: 1080,
+        frameRate: 30,
+        codec: "h264",
+        sampleRate: 48000,
+        channels: 2,
+        fileSize: 1,
+      },
+      thumbnailUrl: null,
+      waveformData: null,
+    });
+
+    const openEmptyProjectWithMedia = (items: MediaItem[]) => {
+      useProjectStore.getState().createNewProject("Dynamic timeline");
+      const before = useProjectStore.getState().project;
+      expect(before.timeline.tracks).toEqual([]);
+      useProjectStore.setState({ project: { ...before, mediaLibrary: { items } } });
+    };
+
+    const addAudioTrack = async () => {
+      const store = useProjectStore.getState();
+      expect((await store.addTrack("audio", undefined, { mode: "standard", name: "Music" })).success).toBe(true);
+      const audioTrack = useProjectStore.getState().project.timeline.tracks.find((track) => track.type === "audio")!;
+      expect(audioTrack.id).toBeDefined();
+      return audioTrack.id;
+    };
+
+    it("starts a new project with zero tracks", () => {
+      useProjectStore.getState().createNewProject("Empty start");
+      expect(useProjectStore.getState().project.timeline.tracks).toEqual([]);
+    });
+
+    it("creates a video track when a video is dropped on the empty timeline", async () => {
+      openEmptyProjectWithMedia([mediaItem("vid", "video")]);
+      const result = await useProjectStore.getState().placeMediaClip("vid", undefined, 0);
+      expect(result.success).toBe(true);
+      const tracks = useProjectStore.getState().project.timeline.tracks;
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].type).toBe("video");
+      expect(tracks[0].clips).toHaveLength(1);
+      expect(tracks[0].clips[0]).toMatchObject({ mediaId: "vid", startTime: 0 });
+    });
+
+    it("creates an audio track when audio is dropped on the empty timeline", async () => {
+      openEmptyProjectWithMedia([mediaItem("snd", "audio")]);
+      const result = await useProjectStore.getState().placeMediaClip("snd", undefined, 0);
+      expect(result.success).toBe(true);
+      const tracks = useProjectStore.getState().project.timeline.tracks;
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].type).toBe("audio");
+      expect(tracks[0].clips).toHaveLength(1);
+      expect(tracks[0].clips[0]).toMatchObject({ mediaId: "snd", startTime: 0 });
+    });
+
+    it("creates a video track when an image is dropped on the empty timeline", async () => {
+      openEmptyProjectWithMedia([mediaItem("pic", "image")]);
+      const result = await useProjectStore.getState().placeMediaClip("pic", undefined, 0);
+      expect(result.success).toBe(true);
+      const tracks = useProjectStore.getState().project.timeline.tracks;
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].type).toBe("video");
+      expect(tracks[0].clips).toHaveLength(1);
+    });
+
+    it("refuses a video on an audio track and creates nothing", async () => {
+      openEmptyProjectWithMedia([mediaItem("vid", "video")]);
+      const audioTrackId = await addAudioTrack();
+      const result = await useProjectStore.getState().placeMediaClip("vid", audioTrackId, 0);
+      expect(result.success).toBe(false);
+      expect(result.error?.code).toBe("INCOMPATIBLE_TYPE");
+      const tracks = useProjectStore.getState().project.timeline.tracks;
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].clips).toHaveLength(0);
+    });
+
+    it("refuses an image on an audio track and creates nothing", async () => {
+      openEmptyProjectWithMedia([mediaItem("pic", "image")]);
+      const audioTrackId = await addAudioTrack();
+      const result = await useProjectStore.getState().placeMediaClip("pic", audioTrackId, 0);
+      expect(result.success).toBe(false);
+      expect(result.error?.code).toBe("INCOMPATIBLE_TYPE");
+      expect(useProjectStore.getState().project.timeline.tracks).toHaveLength(1);
+    });
+
+    it("stacks above with a new video track when the video track is occupied and the row above is audio", async () => {
+      openEmptyProjectWithMedia([mediaItem("vid", "video"), mediaItem("vid2", "video")]);
+      expect((await useProjectStore.getState().placeMediaClip("vid", undefined, 0)).success).toBe(true);
+      const firstTrackId = useProjectStore.getState().project.timeline.tracks[0].id;
+      expect((await useProjectStore.getState().addTrack("audio", 0, { mode: "standard", name: "Music" })).success).toBe(true);
+      const result = await useProjectStore.getState().placeMediaClip("vid2", firstTrackId, 0);
+      expect(result.success).toBe(true);
+      const tracks = useProjectStore.getState().project.timeline.tracks;
+      expect(tracks).toHaveLength(3);
+      // The new row sits above the occupied video row (index 1) and is a video row, not the audio row above it.
+      expect(tracks[1].type).toBe("video");
+      expect(tracks[1].clips).toHaveLength(1);
+      expect(tracks[1].clips[0]).toMatchObject({ mediaId: "vid2" });
+      expect(tracks[0].type).toBe("audio");
+      expect(tracks[0].clips).toHaveLength(0);
+    });
+
+    it("lets an audio track move above the video tracks", async () => {
+      openEmptyProjectWithMedia([mediaItem("vid", "video"), mediaItem("snd", "audio")]);
+      expect((await useProjectStore.getState().placeMediaClip("vid", undefined, 0)).success).toBe(true);
+      expect((await useProjectStore.getState().placeMediaClip("snd", undefined, 0)).success).toBe(true);
+      const before = useProjectStore.getState().project.timeline.tracks;
+      expect(before.map((track) => track.type)).toEqual(["video", "audio"]);
+      const audioTrackId = before[1].id;
+      expect((await useProjectStore.getState().reorderTrack(audioTrackId, 0)).success).toBe(true);
+      const after = useProjectStore.getState().project.timeline.tracks;
+      expect(after.map((track) => track.type)).toEqual(["audio", "video"]);
+      expect(after[0].id).toBe(audioTrackId);
+    });
+
+    it("keeps the tracks of an existing project untouched when it is opened", () => {
+      const loaded = {
+        id: "loaded",
+        name: "Loaded",
+        createdAt: 0,
+        modifiedAt: 0,
+        settings: { width: 1920, height: 1080, frameRate: 30, sampleRate: 48000, channels: 2 },
+        mediaLibrary: { items: [] },
+        timeline: {
+          duration: 0,
+          subtitles: [],
+          markers: [],
+          tracks: [
+            { id: "v1", type: "video", name: "Main", clips: [], transitions: [], locked: false, hidden: false, muted: false, solo: false },
+            { id: "a1", type: "audio", name: "Music", clips: [], transitions: [], locked: false, hidden: false, muted: false, solo: false },
+          ],
+        },
+      } as unknown as Project;
+      useProjectStore.getState().loadProject(loaded);
+      expect(useProjectStore.getState().project.timeline.tracks.map((track) => track.id)).toEqual(["v1", "a1"]);
+      useProjectStore.getState().createNewProject("Another empty one");
+      expect(useProjectStore.getState().project.timeline.tracks).toEqual([]);
     });
   });
 
