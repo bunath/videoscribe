@@ -138,6 +138,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   const viewportWidth = useTimelineStore((state) => state.viewportWidth);
   const snapSettings = useUIStore((state) => state.snapSettings);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [dropRejected, setDropRejected] = useState(false);
   const [dropHint, setDropHint] = useState("Drop to add clip");
   const [isResizing, setIsResizing] = useState(false);
   const laneRef = useRef<HTMLDivElement>(null);
@@ -187,43 +188,64 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
       setIsDragOver(true);
+      // The drag store carries the media kind reliably during hover (getData
+      // is unreadable mid-drag in some browsers); the payload is the fallback.
+      const dragData = useUIStore.getState().dragData;
+      let payloadMediaId = "";
       try {
         const payload = JSON.parse(e.dataTransfer.getData("application/json"));
-        const mediaId = typeof payload?.mediaId === "string" ? payload.mediaId : "";
-        const mediaItem = mediaItems.find((item) => item.id === mediaId);
-        const rect = laneRef.current?.getBoundingClientRect();
-        if (!mediaItem || !rect) {
-          setDropHint("Drop to add clip");
-          return;
-        }
-        const startTime = Math.max(
-          0,
-          (e.clientX - rect.left) / pixelsPerSecond,
-        );
-        const mediaLength = mediaDisplayDuration(mediaItem);
-        const duration = mediaLength > 0 ? mediaLength : 5;
-        const project = useProjectStore.getState().project;
-        const placement = resolveTimelinePlacement(project, {
-          targetTrackId: track.id,
-          startTime,
-          duration,
-          policy: "stack-above",
-          newTrackId: "placement-preview",
-        });
-        setDropHint(
-          placement.ok && placement.trackId !== track.id
-            ? "Place above"
-            : "Drop to add clip",
-        );
+        if (typeof payload?.mediaId === "string") payloadMediaId = payload.mediaId;
       } catch {
-        setDropHint("Drop to add clip");
+        // Drag payload unreadable during hover; fall back to the drag store.
       }
+      const mediaId =
+        (typeof dragData?.mediaId === "string" ? dragData.mediaId : "") ||
+        payloadMediaId;
+      const mediaItem = mediaItems.find((item) => item.id === mediaId);
+      const rect = laneRef.current?.getBoundingClientRect();
+      if (!mediaItem || !rect) {
+        setDropRejected(false);
+        setDropHint("Drop to add clip");
+        return;
+      }
+      const startTime = Math.max(
+        0,
+        (e.clientX - rect.left) / pixelsPerSecond,
+      );
+      const mediaLength = mediaDisplayDuration(mediaItem);
+      const duration = mediaLength > 0 ? mediaLength : 5;
+      const project = useProjectStore.getState().project;
+      const placement = resolveTimelinePlacement(project, {
+        targetTrackId: track.id,
+        startTime,
+        duration,
+        policy: "stack-above",
+        newTrackId: "placement-preview",
+        mediaType: mediaItem.type,
+      });
+      if (!placement.ok && placement.reason === "incompatible-track") {
+        e.dataTransfer.dropEffect = "none";
+        setDropRejected(true);
+        setDropHint(
+          mediaItem.type === "image"
+            ? t("Cannot drop an image on an audio track")
+            : t("Cannot drop a video on an audio track"),
+        );
+        return;
+      }
+      setDropRejected(false);
+      setDropHint(
+        placement.ok && placement.trackId !== track.id
+          ? "Place above"
+          : "Drop to add clip",
+      );
     },
-    [mediaItems, pixelsPerSecond, track.id],
+    [mediaItems, pixelsPerSecond, t, track.id],
   );
 
   const handleDragLeave = useCallback(() => {
     setIsDragOver(false);
+    setDropRejected(false);
     setDropHint("Drop to add clip");
   }, []);
 
@@ -232,6 +254,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       e.preventDefault();
       e.stopPropagation();
       setIsDragOver(false);
+      setDropRejected(false);
       setDropHint("Drop to add clip");
 
       // External OS file drop (e.g. from Windows Explorer)
@@ -260,8 +283,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
                 .getState()
                 .project.mediaLibrary.items.find(i => !beforeIds.has(i.id));
               if (newItem) {
-                await placeMediaClip(newItem.id, track.id, snapResult.time);
-                toast.success(translateNow("Added to {name}", { name: track.name }), file.name);
+                const placed = await placeMediaClip(newItem.id, track.id, snapResult.time);
+                if (placed.success) {
+                  toast.success(translateNow("Added to {name}", { name: track.name }), file.name);
+                } else if (placed.error?.code === "INCOMPATIBLE_TYPE") {
+                  toast.error(translateNow(placed.error.message), translateNow("Audio tracks only accept sound."));
+                }
               }
             }
           } catch (err) {
@@ -457,7 +484,9 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         style={{ height: phone ? phoneTrackLayout(track, phoneTrackScale).lane : trackHeight }}
         className={`border-b border-border relative transition-colors ${
           isDragOver
-            ? "bg-accent-soft border-accent/30"
+            ? dropRejected
+              ? "bg-red-500/10 border-red-500/50"
+              : "bg-accent-soft border-accent/30"
             : "bg-track-bg"
         }`}
         onMouseDown={(e) => { gapDownXRef.current = e.target === e.currentTarget ? e.clientX : null; }}
@@ -584,8 +613,8 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             />
           ))}
         {isDragOver && (
-          <div className="absolute inset-0 border-2 border-dashed border-accent/50 rounded pointer-events-none flex items-center justify-center">
-            <span className="text-xs text-accent bg-bg-1/80 px-2 py-1 rounded">
+          <div className={`absolute inset-0 border-2 border-dashed rounded pointer-events-none flex items-center justify-center ${dropRejected ? "border-red-500/70" : "border-accent/50"}`}>
+            <span className={`text-xs px-2 py-1 rounded ${dropRejected ? "text-red-400 bg-bg-1/80" : "text-accent bg-bg-1/80"}`}>
               {dropHint}
             </span>
           </div>
