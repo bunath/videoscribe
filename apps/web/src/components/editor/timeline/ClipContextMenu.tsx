@@ -101,7 +101,6 @@ export function ClipContextMenu({
   const {
     project,
     copyClips,
-    separateAudio,
     getMediaItem,
     copyEffects,
     pasteEffects,
@@ -110,7 +109,6 @@ export function ClipContextMenu({
   } = useProjectStore(useShallow((state) => ({
     project: state.project,
     copyClips: state.copyClips,
-    separateAudio: state.separateAudio,
     getMediaItem: state.getMediaItem,
     copyEffects: state.copyEffects,
     pasteEffects: state.pasteEffects,
@@ -216,15 +214,6 @@ export function ClipContextMenu({
     const result = await closeGapBeforeClip(clip.id);
     if (!result.success) toast.warning(translateNow("Close gap"), result.error?.message ?? translateNow("The gap could not be closed."));
     onClose?.();
-  };
-
-  const handleSeparateAudio = async () => {
-    if (!canAct(true)) return;
-    onClose?.();
-    const result = await separateAudio(clip.id);
-    if (!result.success) {
-      toast.error(translateNow("Could not separate audio"), result.error?.message);
-    }
   };
 
   const handleCopyEffects = () => {
@@ -389,7 +378,6 @@ export function ClipContextMenu({
           </ContextMenuSubContent>
         </ContextMenuSub>
       )}
-      {isVideoWithAudio && <ContextMenuItem disabled={editingDisabled} onSelect={() => void handleSeparateAudio()}><Music size={14} aria-hidden />{t("Separate Audio")}</ContextMenuItem>}
       {isVideo && mediaItem?.type === "video" && <ContextMenuSub>
         <ContextMenuSubTrigger data-testid="clip-time-interpolation-menu" disabled={editingDisabled}><Sparkles size={14} aria-hidden />{t("Time Interpolation")}</ContextMenuSubTrigger>
         <ContextMenuSubContent className="[&_[role=menuitemradio]]:text-xs">

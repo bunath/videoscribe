@@ -30,9 +30,11 @@ import { useTextFontEdit } from "./inspector/useTextFontEdit";
 import { ensureFontFamily } from "../../services/project-fonts";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { isScribeEmbedded } from "../../scribe-embed";
 
 /** The overlay templates offered here, in order: each is a real editing template, drawn on the card by its own recipe. */
 export const OVERLAY_TEMPLATE_IDS = ["overlay-progress-bar", "cinema-letterbox", "overlay-follow-callout", "cinema-light-frame"] as const;
+const SCRIBE_STUDENT_MODE = isScribeEmbedded();
 const builtInFonts = Object.values(FONT_CATEGORIES).flat();
 const DEFAULT_BRAND_COLORS = ["#34D399", "#111318", "#FFFFFF", "#8A8F98"] as const;
 
@@ -91,7 +93,7 @@ export function WorkspaceGraphicsPanel({
   generatingBackground: string | null;
 }) {
   const t = useT();
-  const [tab, setTab] = useState("shapes");
+  const [tab, setTab] = useState(() => SCRIBE_STUDENT_MODE ? "backgrounds" : "shapes");
   const [category, setCategory] = useState("all");
   const [colors, setColors] = useState<string[]>(() => {
     const fallback = [...DEFAULT_BRAND_COLORS];
@@ -224,6 +226,24 @@ export function WorkspaceGraphicsPanel({
     if (!state.applyEditingTemplate(id, target.id))
       toast.error(translateNow("Could not add overlay"), translateNow("Try selecting a different clip."));
   };
+  const backgroundGallery = <>
+    <h3>{t("BACKGROUNDS")}</h3>
+    <p className="workspace-background-help">{t("Choose a background and it will be added to your timeline.")}</p>
+    <div className="workspace-chips mb-2">
+      {["all", "solid", "gradient", "mesh", "pattern"].map((value) => (
+        <Button key={value} variant="ghost" aria-pressed={category === value} onClick={() => setCategory(value)}>
+          {t(value[0].toUpperCase() + value.slice(1))}
+        </Button>
+      ))}
+    </div>
+    <div className="workspace-background-grid">
+      {backgrounds.filter((preset) => category === "all" || preset.category === category).map((preset) => (
+        <Button key={preset.id} variant="outline" title={preset.name} aria-label={preset.name}
+          disabled={generatingBackground !== null} onClick={() => onImportBackground(preset)}
+          style={{ background: preset.thumbnail }} />
+      ))}
+    </div>
+  </>;
   return (
     <div className="workspace-graphics-panel flex flex-col min-h-0 h-full">
       <WorkspaceTabs
@@ -231,6 +251,7 @@ export function WorkspaceGraphicsPanel({
         value={tab}
         onChange={setTab}
         options={[
+          { value: "backgrounds", label: "Backgrounds" },
           { value: "templates", label: "Templates" },
           { value: "shapes", label: "Shapes" },
           { value: "overlays", label: "Overlays" },
@@ -243,7 +264,9 @@ export function WorkspaceGraphicsPanel({
         className="flex-1 min-h-0"
       >
         <div className="px-2.5 py-3">
-          {tab === "stickers" ? (
+          {tab === "backgrounds" ? (
+            <section className="workspace-backgrounds-student">{backgroundGallery}</section>
+          ) : tab === "stickers" ? (
             <Suspense fallback={null}>
               <StickerPickerPanel />
             </Suspense>
@@ -386,36 +409,7 @@ export function WorkspaceGraphicsPanel({
                       </Button>
                     ))}
                   </div>
-                  <h3>BACKGROUNDS</h3>
-                  <div className="workspace-chips mb-2">
-                    {["all", "solid", "gradient", "mesh", "pattern"].map((v) => (
-                      <Button
-                        key={v}
-                        variant="ghost"
-                        aria-pressed={category === v}
-                        onClick={() => setCategory(v)}
-                      >
-                        {v[0].toUpperCase() + v.slice(1)}
-                      </Button>
-                    ))}
-                  </div>
-                  <div className="workspace-background-grid">
-                    {backgrounds
-                      .filter(
-                        (p) => category === "all" || p.category === category,
-                      )
-                      .map((preset) => (
-                        <Button
-                          key={preset.id}
-                          variant="outline"
-                          title={preset.name}
-                          aria-label={preset.name}
-                          disabled={generatingBackground !== null}
-                          onClick={() => onImportBackground(preset)}
-                          style={{ background: preset.thumbnail }}
-                        />
-                      ))}
-                  </div>
+                  {backgroundGallery}
                 </CollapsibleContent>
               </Collapsible>
               <Button

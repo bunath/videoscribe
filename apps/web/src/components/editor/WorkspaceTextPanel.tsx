@@ -1,30 +1,19 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Button,
-  Select,
-  SelectTrigger,
-  SelectContent,
-  SelectValue,
-  SelectItem,
   ScrollArea,
 } from "@openreel/ui";
 import { BookmarkPlus, Trash2 } from "lucide-react";
 import { toast } from "../../stores/notification-store";
-import type { TextStyle } from "@openreel/core";
+import type { TextAnimation, TextStyle } from "@openreel/core";
 import { useProjectStore } from "../../stores/project-store";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useEditorWorkspaceStore } from "../../stores/editor-workspace-store";
 import { insertTimelineOverlay } from "../../stores/project/insert-timeline-overlay";
 import { WorkspaceTabs, workspaceTabPanel } from "./WorkspacePrimitives";
-import {
-  CAPTION_STYLE_PRESETS,
-  WHISPER_LANGUAGES,
-} from "./inspector/AutoCaptionPanel";
-import { CaptionStyleCards } from "./inspector/CaptionStyleCards";
 import { CaptionWorkspace } from "./CaptionWorkspace";
 import { CaptionQcPanel } from "./CaptionQcPanel";
-import { createCaptionSourceSummarySelector } from "../../services/caption-source";
 import { usePhoneEditor } from "../../hooks/usePhoneEditor";
 import { TextPresetPreview, type PreviewLine } from "./TextPresetPreview";
 import {
@@ -35,9 +24,29 @@ import {
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
-const TranscriptPanel = lazy(() => import("./TranscriptPanel").then((m) => ({ default: m.TranscriptPanel })));
-
-type TitlePreset = { name: string; text: string; style: Partial<TextStyle> };
+type TitlePreset = { name: string; text: string; style: Partial<TextStyle>; animation?: TextAnimation };
+const scribeAnimatedTitles: TitlePreset[] = [
+  {
+    name: "Machine à écrire", text: "Une histoire commence", style: { fontSize: 64, fontWeight: 800, color: "#ffffff", strokeWidth: 0 },
+    animation: { preset: "typewriter", params: { easing: "linear" }, inDuration: 1.1, outDuration: 0.3, unit: "character", stagger: 0.025, out: { preset: "fade", params: { easing: "ease-in" }, unit: "word", stagger: 0 } },
+  },
+  {
+    name: "Rebond", text: "À toi de jouer !", style: { fontSize: 74, fontWeight: 800, color: "#d8ff75", strokeWidth: 0 },
+    animation: { preset: "bounce", params: { easing: "easeOutBounce", bounceHeight: 34, bounceCount: 2 }, inDuration: 0.8, outDuration: 0.35, unit: "word", stagger: 0.1, out: { preset: "fade", params: { easing: "ease-in" }, unit: "word", stagger: 0 } },
+  },
+  {
+    name: "Bandeau infos", text: "INFO DU JOUR", style: { fontSize: 46, fontWeight: 800, color: "#ffffff", backgroundColor: "#e84444", strokeWidth: 0, textAlign: "left" },
+    animation: { preset: "slide-left", params: { easing: "easeOutCubic", slideDistance: 0.45 }, inDuration: 0.55, outDuration: 0.3, unit: "line", stagger: 0, out: { preset: "slide-right", params: { easing: "easeInCubic", slideDistance: 0.35 }, unit: "line", stagger: 0 } },
+  },
+  {
+    name: "Glissement latéral", text: "Un nouveau chapitre", style: { fontSize: 62, fontWeight: 700, color: "#a9d1ff", strokeWidth: 0 },
+    animation: { preset: "slide-right", params: { easing: "easeOutCubic", slideDistance: 0.5 }, inDuration: 0.7, outDuration: 0.35, unit: "word", stagger: 0.08, out: { preset: "fade", params: { easing: "ease-in" }, unit: "word", stagger: 0 } },
+  },
+  {
+    name: "Sous-titres animés", text: "Chaque mot prend sa place", style: { fontSize: 54, fontWeight: 700, color: "#fff3b0", strokeWidth: 0 },
+    animation: { preset: "word-by-word", params: { easing: "easeOutCubic", wordDelay: 0.1 }, inDuration: 0.85, outDuration: 0.3, unit: "word", stagger: 0.1, out: { preset: "fade", params: { easing: "ease-in" }, unit: "word", stagger: 0 } },
+  },
+];
 const referenceTitles: TitlePreset[] = [
   {
     name: "Bold Title",
@@ -109,19 +118,27 @@ export function WorkspaceTextPanel({
   const selectedText = useProjectStore((s) => selectedTextId ? s.project.textClips?.find(
     (clip) => clip.id === selectedTextId,
   ) : undefined);
-  const readCaptionSummary = useMemo(() => createCaptionSourceSummarySelector(selected), [selected]);
-  const captionSummary = useProjectStore((s) => readCaptionSummary(s.project));
-  const add = async (text: string, style: Partial<TextStyle>) => {
+  const advancedMode = useEditorWorkspaceStore((s) => s.advancedMode);
+  const allTitles: TitlePreset[] = [...referenceTitles, ...presets];
+  // Mode Simple : titres fixes seulement. Mode Avancé : + titres animés
+  // (ex. « Machine à écrire »). « Voir tout » étend la liste des fixes.
+  const staticTitles = showAll ? allTitles : referenceTitles;
+  const visibleTitles = advancedMode
+    ? [...scribeAnimatedTitles, ...staticTitles]
+    : staticTitles;
+  const add = async (text: string, style: Partial<TextStyle>, animation?: TextAnimation) => {
     const time = useTimelineStore.getState().playheadPosition;
     const created = await insertTimelineOverlay(time, 5, (trackId) =>
       useProjectStore.getState().createTextClip(trackId, time, text, 5, style),
     );
-    if (created)
+    if (created) {
+      if (animation) useProjectStore.getState().updateTextAnimation(created.id, animation);
       useUIStore.getState().select({
         type: "text-clip",
         id: created.id,
         trackId: created.trackId,
       });
+    }
   };
   const addLowerThirdPreset = async (presetId: LowerThirdPresetId) => {
     setAddingLowerThird(true);
@@ -149,7 +166,6 @@ export function WorkspaceTextPanel({
         options={[
           { value: "text", label: "Text" },
           { value: "captions", label: "Captions" },
-          { value: "transcript", label: "Transcript" },
           { value: "qc", label: <span title={t("Caption QC: reading speed, rows, durations, gaps")}>QC</span> },
           { value: "saved", label: "Saved styles" },
         ]}
@@ -157,7 +173,7 @@ export function WorkspaceTextPanel({
       <ScrollArea
         {...workspaceTabPanel("Text sections", tab === "captions" ? "text" : tab)}
         className="workspace-text-library flex-1 min-h-0"
-        hidden={tab === "captions" || tab === "transcript" || tab === "qc"}
+        hidden={tab === "captions" || tab === "qc"}
       >
         <div className={tab === "saved" ? "px-2.5 pt-2.5 pb-1.5" : `workspace-text-gallery${showAll ? " is-expanded" : ""}`}>
           {tab === "saved" ? (
@@ -183,18 +199,16 @@ export function WorkspaceTextPanel({
                 </Button>
               </div>
               <div className="workspace-title-grid">
-                {(showAll
-                  ? [...referenceTitles, ...presets]
-                  : referenceTitles
-                ).map((preset) => (
+                {visibleTitles.map((preset) => (
                   <Button
                     key={preset.name}
                     aria-label={preset.name}
                     aria-pressed={selectedText?.text === preset.text}
                     variant="outline"
                     onClick={() => {
-                      void add(preset.text, preset.style);
+                      void add(preset.text, preset.style, preset.animation);
                     }}
+                    data-scribe-animation={preset.animation?.preset}
                     className={`workspace-title-preset preset-${preset.name.toLowerCase().replaceAll(" ", "-")}`}
                   >
                     <TitlePresetCard preset={preset} />
@@ -220,46 +234,10 @@ export function WorkspaceTextPanel({
                   </Button>
                 ))}
               </div>
-              <div className="workspace-caption-card">
-                <div className="workspace-caption-heading">
-                  <span className="workspace-caption-icon" aria-hidden="true">CC</span>
-                  <div>
-                    <strong>{t("Auto captions")}</strong>
-                    <p title={captionSummary}>{captionSummary}</p>
-                  </div>
-                </div>
-                <div className="workspace-caption-options">
-                  <Select value={language} onValueChange={setLanguage}>
-                    <SelectTrigger aria-label={t("Caption language")}>
-                      <SelectValue />
-                      <span className="workspace-caption-caret" aria-hidden="true">▾</span>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {WHISPER_LANGUAGES.map((item) => (
-                        <SelectItem key={item.code} value={item.code}>
-                          {item.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <CaptionStyleCards presets={CAPTION_STYLE_PRESETS} value={captionStyle} onChange={setCaptionStyle} referenceStyles />
-                <Button
-                  className="workspace-caption-generate w-full h-8"
-                  onClick={() => { setTab("captions"); if (phone) useEditorWorkspaceStore.getState().setMobileCaptionsOpen(true); }}
-                >
-                  {t("Generate captions")}
-                </Button>
-              </div>
             </>
           )}
         </div>
       </ScrollArea>
-      {tab === "transcript" && (
-        <Suspense fallback={<div className="min-h-[160px] p-3 text-[11px] text-fg-muted" role="status">{t("Loading transcript…")}</div>}>
-          <TranscriptPanel />
-        </Suspense>
-      )}
       {tab === "qc" && <CaptionQcPanel />}
       {(captionMounted || tab === "captions" || mobileCaptionsOpen) && <CaptionWorkspace key={projectId} active={tab === "captions"} language={language} onLanguageChange={setLanguage} style={captionStyle} onStyleChange={setCaptionStyle}/>}
     </div>
@@ -271,7 +249,7 @@ const TitlePresetCard = ({ preset }: { preset: TitlePreset }) => {
     () => [{ text: preset.text, style: preset.style, x: 0.5, y: 0.5 }],
     [preset],
   );
-  return <TextPresetPreview lines={lines} />;
+  return <TextPresetPreview lines={lines} className={`workspace-preset-canvas scribe-title-preview scribe-title-preview-${preset.animation?.preset ?? "static"}`} />;
 };
 
 const LowerThirdCard = ({ preset }: { preset: (typeof LOWER_THIRD_PRESETS)[number] }) => {

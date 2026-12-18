@@ -4,6 +4,8 @@ import type { ProjectState } from "../stores/project-store";
 import {
   deleteTimelineItem,
   duplicateTimelineItem,
+  getClipchampSplitIds,
+  getSplitRightPart,
   getTimelineItemRanges,
   getSplittableTimelineItemIds,
   getTimelineMarqueeSelection,
@@ -247,6 +249,83 @@ describe("timeline item actions", () => {
         2,
       ),
     ).toEqual(["media-1", "text-1"]);
+  });
+
+  it("Clipchamp split: selected items win, otherwise every track is cut", () => {
+    const project = {
+      timeline: {
+        tracks: [
+          {
+            id: "video-track",
+            clips: [
+              { id: "video-1", trackId: "video-track", startTime: 0, duration: 4 },
+            ],
+          },
+          {
+            id: "audio-track",
+            clips: [
+              { id: "audio-1", trackId: "audio-track", startTime: 0, duration: 4 },
+            ],
+          },
+          {
+            id: "locked-track",
+            locked: true,
+            clips: [
+              { id: "locked-1", trackId: "locked-track", startTime: 0, duration: 4 },
+            ],
+          },
+        ],
+      },
+      textClips: [
+        { id: "text-1", trackId: "text-track", startTime: 1, duration: 4 },
+      ],
+    } as unknown as Project;
+
+    // One selected item crossing the playhead: only it is cut.
+    expect(getClipchampSplitIds(project, ["video-1"], 2)).toEqual(["video-1"]);
+    // Nothing selected: every crossing item on unlocked tracks is cut.
+    expect(getClipchampSplitIds(project, [], 2)).toEqual([
+      "video-1",
+      "audio-1",
+      "text-1",
+    ]);
+    // A selection that does not cross the playhead cuts nothing.
+    expect(getClipchampSplitIds(project, ["video-1"], 4)).toEqual([]);
+    // Nothing crosses the playhead: nothing to cut.
+    expect(getClipchampSplitIds(project, [], 9)).toEqual([]);
+  });
+
+  it("Clipchamp split: the right part after a cut is the clip starting at the cut", () => {
+    const project = {
+      timeline: {
+        tracks: [
+          {
+            id: "video-track",
+            clips: [
+              { id: "video-left", trackId: "video-track", startTime: 0, duration: 2 },
+              { id: "video-right", trackId: "video-track", startTime: 2, duration: 2 },
+            ],
+          },
+        ],
+      },
+      textClips: [
+        { id: "text-left", trackId: "text-track", startTime: 0, duration: 2 },
+        { id: "text-right", trackId: "text-track", startTime: 2, duration: 2 },
+      ],
+    } as unknown as Project;
+
+    expect(getSplitRightPart(project, "video-left", 2)).toEqual({
+      id: "video-right",
+      trackId: "video-track",
+      type: "clip",
+    });
+    expect(getSplitRightPart(project, "text-left", 2)).toEqual({
+      id: "text-right",
+      trackId: "text-track",
+      type: "text-clip",
+    });
+    expect(getSplitRightPart(project, "video-right", 2)).toBeNull();
+    expect(getSplitRightPart(project, "missing", 2)).toBeNull();
   });
 
   it("marquee-selects media and every overlay family by time and track geometry", () => {

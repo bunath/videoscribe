@@ -131,6 +131,28 @@ describe("timeline playback rendering", () => {
     expect(screen.getByRole("menuitem", { name: "Copy Audio Effects" })).toBeInTheDocument();
   });
 
+  it("offers no Separate Audio entry for a video clip with audio", () => {
+    const project = useProjectStore.getState().project;
+    useProjectStore.setState({
+      project: {
+        ...project,
+        mediaLibrary: {
+          items: [{
+            id: clip.mediaId, name: "Recording.mp4", type: "video" as const,
+            fileHandle: null, blob: null, thumbnailUrl: "blob:thumbnail",
+            waveformData: new Float32Array([0.2, 0.5, 0.8]),
+            metadata: { duration: 10, width: 1920, height: 1080, frameRate: 30,
+              codec: "h264", sampleRate: 48_000, channels: 2, fileSize: 1 },
+          }],
+        },
+      },
+    });
+    openContextMenu(<ClipContextMenu clip={clip} track={track} />);
+    expect(screen.queryByRole("menuitem", { name: "Separate Audio" })).toBeNull();
+    // The audio entry stays: Enhance Speech is audio, not video enhancement.
+    expect(screen.getByRole("menuitem", { name: "Enhance Speech" })).toBeInTheDocument();
+  });
+
   it("preserves selected clip offsets across drag updates and leaves locked clips alone", async () => {
     const frames = new Map<number, Parameters<typeof window.requestAnimationFrame>[0]>();
     let frameId = 0;
