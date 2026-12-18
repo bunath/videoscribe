@@ -1081,7 +1081,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
               : `translateX(${left}px)`,
             cursor: tool === "blade" ? "crosshair" : undefined,
             backgroundColor: clipLabel
-              ? `color-mix(in srgb, ${clipLabel.color} 42%, #15171b)`
+              ? `color-mix(in srgb, ${clipLabel.color} 42%, var(--bg-2))`
               : track.role === "music" ? "var(--c-music)" : undefined,
             ...(clipLabel ? { borderColor: clipLabel.color } : {}),
             width: `max(1px, calc(${width}px - var(--timeline-clip-inset, 0px) * 2))`,
@@ -1098,7 +1098,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
       <RemoteClipSelection clipId={clip.id} />
       {isSelected && <span className="mobile-clip-duration">{clip.duration.toFixed(1)}s</span>}
       {clip.groupId && (
-        <span data-testid="clip-group-indicator" title={t("Grouped clip: selects, moves and deletes with its group")} className="pointer-events-none absolute right-1 top-[6px] z-20 flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-black/55 text-white">
+        <span data-testid="clip-group-indicator" title={t("Grouped clip: selects, moves and deletes with its group")} className="pointer-events-none absolute right-1 top-[6px] z-20 flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-bg-3/70 text-fg">
           <Group size={10} aria-hidden />
         </span>
       )}
@@ -1107,7 +1107,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
         <>
           <div className="absolute -inset-px rounded-lg border border-amber-300/80 shadow-[0_0_18px_rgba(251,191,36,0.55)] pointer-events-none animate-pulse" />
           <div className="absolute inset-0 bg-[linear-gradient(110deg,transparent_0%,rgba(255,255,255,0.08)_28%,rgba(251,191,36,0.28)_50%,rgba(255,255,255,0.08)_72%,transparent_100%)] pointer-events-none animate-pulse" />
-          <div className="absolute top-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-amber-200 pointer-events-none">
+          <div className="absolute top-1 right-1 rounded-full bg-bg-3/90 px-2 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] text-fg pointer-events-none">
             {effectApplicationLabel ?? t("Applying effect")}
           </div>
         </>
@@ -1177,11 +1177,11 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
         )}
 
       {isVideo && !mediaItem?.thumbnailUrl && (
-        <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-primary/10 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-accent/20 to-accent/10 pointer-events-none" />
       )}
 
       {isImage && (
-        <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-primary/10 flex items-center justify-center pointer-events-none">
+        <div className="absolute inset-0 bg-gradient-to-r from-accent/20 to-accent/10 flex items-center justify-center pointer-events-none">
           {mediaItem?.thumbnailUrl ? (
             <img
               src={mediaItem.thumbnailUrl}
@@ -1189,27 +1189,27 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
               className="h-full object-cover opacity-60"
             />
           ) : (
-            <Image size={24} className="text-primary/50" />
+            <Image size={24} className="text-accent/50" />
           )}
         </div>
       )}
 
       {isMotionClip && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-r from-teal-500/30 via-cyan-500/20 to-slate-500/20 pointer-events-none">
-          <Box size={22} className="text-teal-100/70" />
+        <div className="absolute inset-0 flex items-center justify-center bg-accent-soft pointer-events-none">
+          <Box size={22} className="text-accent/70" />
         </div>
       )}
 
       {isCompoundClip && (
         <div
-          className="absolute inset-0 flex items-center justify-center bg-gradient-to-r from-violet-600/80 via-fuchsia-600/65 to-violet-500/70 pointer-events-none"
+          className="absolute inset-0 flex items-center justify-center bg-accent/85 pointer-events-none"
           style={
             typeof clip.metadata?.compoundClipColor === "string"
               ? { backgroundColor: clip.metadata.compoundClipColor }
               : undefined
           }
         >
-          <Layers size={22} className="text-white/75" />
+          <Layers size={22} className="text-accent-fg/80" />
         </div>
       )}
 
@@ -1235,7 +1235,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
             data-testid="clip-audio-type-chip"
             data-audio-type={clip.audioType}
             title={t("Audio type: {value}", { value: AUDIO_TYPE_LABELS[clip.audioType] })}
-            className="ml-1 inline-block rounded-[3px] bg-black/45 px-1 align-middle text-[8px] font-bold uppercase leading-[12px] tracking-wide text-white/90"
+            className="ml-1 inline-block rounded-[3px] bg-bg-3/70 px-1 align-middle text-[8px] font-bold uppercase leading-[12px] tracking-wide text-fg"
           >
             {AUDIO_TYPE_LABELS[clip.audioType]}
           </span>
@@ -1248,7 +1248,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           data-clip-waveform={isAudio ? "audio" : "embedded"}
           aria-hidden
           height={isAudio ? 28 : 18}
-          style={isAudio ? undefined : { opacity: 0.75, background: "linear-gradient(transparent, #0a0a0c99)" }}
+          style={isAudio ? undefined : { opacity: 0.75 }}
           preserveAspectRatio="none"
           viewBox={`0 0 ${Math.max(1, width)} 28`}
         >
@@ -1313,13 +1313,13 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
             data-edit-point-selected={editPointEdge === "left" ? editPointKind : undefined}
             className={`absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize z-20 flex items-center justify-center transition-opacity ${
               isSelected || editPointEdge === "left" ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-            } ${editPointEdge === "left" ? (editPointKind === "roll" ? "bg-amber-400" : "bg-red-500") : isSelected ? "bg-primary" : isAudio ? "hover:bg-blue-400/50" : isVideo ? "hover:bg-green-400/50" : "hover:bg-primary/50"}`}
+            } ${editPointEdge === "left" ? (editPointKind === "roll" ? "bg-amber-400" : "bg-red-500") : isSelected ? "bg-accent" : "hover:bg-accent/50"}`}
             style={{ borderRadius: "6px 0 0 6px" }}
             onClick={handleEditPointClick("left")}
             onDoubleClick={handleEditPointDoubleClick("left")}
           >
             {isSelected && (
-              <div className="w-0.5 h-3 bg-primary-foreground/80 rounded-full" />
+              <div className="w-0.5 h-3 bg-accent-fg/80 rounded-full" />
             )}
           </div>
           <div
@@ -1330,19 +1330,19 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
             data-edit-point-selected={editPointEdge === "right" ? editPointKind : undefined}
             className={`absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize z-20 flex items-center justify-center transition-opacity ${
               isSelected || editPointEdge === "right" ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-            } ${editPointEdge === "right" ? (editPointKind === "roll" ? "bg-amber-400" : "bg-red-500") : isSelected ? "bg-primary" : isAudio ? "hover:bg-blue-400/50" : isVideo ? "hover:bg-green-400/50" : "hover:bg-primary/50"}`}
+            } ${editPointEdge === "right" ? (editPointKind === "roll" ? "bg-amber-400" : "bg-red-500") : isSelected ? "bg-accent" : "hover:bg-accent/50"}`}
             style={{ borderRadius: "0 6px 6px 0" }}
             onClick={handleEditPointClick("right")}
             onDoubleClick={handleEditPointDoubleClick("right")}
           >
             {isSelected && (
-              <div className="w-0.5 h-3 bg-primary-foreground/80 rounded-full" />
+              <div className="w-0.5 h-3 bg-accent-fg/80 rounded-full" />
             )}
           </div>
         </>
       )}
       {isTrimming && trimTime !== null && (
-        <div className="absolute -top-7 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-black/85 px-2 py-0.5 text-[11px] font-medium text-white pointer-events-none" role="status">
+        <div className="absolute -top-7 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded border border-border bg-bg-1 px-2 py-0.5 text-[11px] font-medium text-fg shadow-md pointer-events-none" role="status">
           {trimTime.toFixed(2)}s
         </div>
       )}
