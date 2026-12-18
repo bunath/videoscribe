@@ -20,6 +20,9 @@ import { useTimelineStore } from "../../stores/timeline-store";
 import { useProcessingStore } from "../../services/processing-manager";
 import { templateProjectFixture } from "../../test/template-fixture";
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), track: vi.fn() }));
+vi.mock("../../services/auto-save", () => ({
+  checkForRecovery: () => Promise.resolve([]),
+}));
 vi.mock("../../hooks/use-router", () => ({
   useRouter: () => ({ navigate: mocks.navigate }),
 }));
@@ -56,54 +59,44 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("preserved welcome project creation", () => {
-  it.each([
-    ["Vertical", 1080, 1920],
-    ["Horizontal", 1920, 1080],
-    ["Square", 1080, 1080],
-  ] as const)(
-    "saves existing work before creating the %s preset",
-    async (label, width, height) => {
-      let finish!: () => void;
-      const before = useProjectStore.getState().project;
-      vi.mocked(useProjectStore.getState().forceSave).mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            finish = resolve;
-          }),
-      );
-      render(<WelcomeScreen />);
-      fireEvent.click(
-        screen.getByRole("button", { name: `Create ${label} project` }),
-      );
-      await waitFor(() =>
-        expect(useProjectStore.getState().forceSave).toHaveBeenCalledOnce(),
-      );
-      expect(useProjectStore.getState().project).toBe(before);
-      expect(useProjectStore.getState().getFullProject().textClips).toEqual(
-        before.textClips,
-      );
-      expect(
-        useProjectStore.getState().createNewProject,
-      ).not.toHaveBeenCalled();
-      expect(
-        screen.getByRole("button", { name: "Browse templates" }),
-      ).toBeDisabled();
-      expect(
-        screen.getByRole("switch", { name: "Skip on startup" }),
-      ).toBeDisabled();
-      await act(async () => finish());
-      await waitFor(() =>
-        expect(mocks.navigate).toHaveBeenCalledWith("editor"),
-      );
-      expect(useProjectStore.getState().project).toMatchObject({
-        name: `New ${label} Video`,
-        settings: { width, height, frameRate: 30 },
-      });
-      expect(
-        useProjectStore.getState().createNewProject,
-      ).toHaveBeenCalledOnce();
-    },
-  );
+  it("saves existing work before creating the default horizontal project", async () => {
+    let finish!: () => void;
+    const before = useProjectStore.getState().project;
+    vi.mocked(useProjectStore.getState().forceSave).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<WelcomeScreen />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create a video" }),
+    );
+    await waitFor(() =>
+      expect(useProjectStore.getState().forceSave).toHaveBeenCalledOnce(),
+    );
+    expect(useProjectStore.getState().project).toBe(before);
+    expect(useProjectStore.getState().getFullProject().textClips).toEqual(
+      before.textClips,
+    );
+    expect(
+      useProjectStore.getState().createNewProject,
+    ).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Create a video" }),
+    ).toBeDisabled();
+    await act(async () => finish());
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith("editor"),
+    );
+    expect(useProjectStore.getState().project).toMatchObject({
+      name: "New Horizontal Video",
+      settings: { width: 1920, height: 1080, frameRate: 30 },
+    });
+    expect(
+      useProjectStore.getState().createNewProject,
+    ).toHaveBeenCalledOnce();
+  });
   it("reports a failed Quick Start save, retaining current work and allowing retry", async () => {
     const before = useProjectStore.getState().project;
     vi.mocked(useProjectStore.getState().forceSave).mockRejectedValueOnce(
@@ -111,13 +104,13 @@ describe("preserved welcome project creation", () => {
     );
     render(<WelcomeScreen />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Create Square project" }),
+      screen.getByRole("button", { name: "Create a video" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("Storage full");
     expect(useProjectStore.getState().project).toBe(before);
     expect(mocks.navigate).not.toHaveBeenCalled();
     fireEvent.click(
-      screen.getByRole("button", { name: "Create Square project" }),
+      screen.getByRole("button", { name: "Create a video" }),
     );
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("editor"));
   });
@@ -132,7 +125,7 @@ describe("preserved welcome project creation", () => {
     );
     const view = render(<WelcomeScreen />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Create Vertical project" }),
+      screen.getByRole("button", { name: "Create a video" }),
     );
     await waitFor(() =>
       expect(useProjectStore.getState().forceSave).toHaveBeenCalledOnce(),

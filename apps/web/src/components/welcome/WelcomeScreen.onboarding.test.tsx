@@ -17,6 +17,9 @@ vi.mock("../../services/project-creation", async (importOriginal) => {
       mocks.failCreate ? Promise.reject(new Error("boom")) : actual.createEditorProject(...args),
   };
 });
+vi.mock("../../services/auto-save", () => ({
+  checkForRecovery: () => Promise.resolve([]),
+}));
 vi.mock("../../hooks/use-router", () => ({
   useRouter: () => ({ navigate: mocks.navigate }),
 }));
@@ -49,39 +52,47 @@ afterEach(() => {
   delete win.openreel;
 });
 
-describe("WelcomeScreen first-run band", () => {
-  it("shows the band above the format cards without hiding or renaming them", () => {
+describe("WelcomeScreen simplified home", () => {
+  it("shows only the create button and recent projects, no band, no templates, no AI", async () => {
     render(<WelcomeScreen />);
-    expect(screen.getByRole("group", { name: "Choose how to start" })).toBeInTheDocument();
-    for (const label of ["Vertical", "Horizontal", "Square"]) {
-      const button = screen.getByRole("button", { name: `Create ${label} project` });
-      expect(button).toBeEnabled();
-      expect(screen.getByText(label, { exact: true })).toBeInTheDocument();
-    }
-    expect(screen.getByText("Or just pick a format and start")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create a video" })).toBeEnabled();
+    // Recent projects list is on the home itself (empty state while no saves exist).
+    expect(await screen.findByText("No Recent Projects")).toBeInTheDocument();
+    // No first-run onboarding band (it carried the "Edit with AI" tile).
+    expect(screen.queryByRole("group", { name: "Choose how to start" })).toBeNull();
+    expect(screen.queryByText("Edit with AI")).toBeNull();
+    expect(screen.queryByText("Or just pick a format and start")).toBeNull();
+    // No templates entry point, no format cards.
+    expect(screen.queryByRole("button", { name: "Browse templates" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Create (Vertical|Horizontal|Square) project/ })).toBeNull();
     // Non-modal: nothing but the screen itself is fixed-position and no dialog is open.
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("does not render the band on the web build", () => {
+  it("renders the same simple home on the web build", () => {
     delete win.openreel;
     render(<WelcomeScreen />);
+    expect(screen.getByRole("button", { name: "Create a video" })).toBeEnabled();
     expect(screen.queryByRole("group", { name: "Choose how to start" })).toBeNull();
-    expect(screen.queryByText("Or just pick a format and start")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Browse templates" })).toBeNull();
   });
 
-  it("does not render the band once onboarding is done, and offers Setup instead", () => {
-    useOnboardingStore.setState({ status: "done" });
-    render(<WelcomeScreen />);
-    expect(screen.queryByRole("group", { name: "Choose how to start" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
-    expect(useOnboardingStore.getState().bandOpen).toBe(true);
-    expect(screen.getByRole("group", { name: "Choose how to start" })).toBeInTheDocument();
+  it("renders the simple home for initialTab='templates' instead of a template gallery", () => {
+    render(<WelcomeScreen initialTab="templates" />);
+    expect(screen.getByRole("button", { name: "Create a video" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Browse templates" })).toBeNull();
+    expect(screen.queryByText("Templates")).toBeNull();
   });
 
-  it("clicking a format retires the band as 'format' and marks the format chosen", async () => {
+  it("renders the simple home for initialTab='recent'", async () => {
+    render(<WelcomeScreen initialTab="recent" />);
+    expect(screen.getByRole("button", { name: "Create a video" })).toBeEnabled();
+    expect(await screen.findByText("No Recent Projects")).toBeInTheDocument();
+  });
+
+  it("clicking Create a video retires onboarding as 'format' and marks the format chosen", async () => {
     render(<WelcomeScreen />);
-    fireEvent.click(screen.getByRole("button", { name: /Create Horizontal project/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a video" }));
     // Onboarding is retired only once the project exists.
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("editor"));
     expect(useOnboardingStore.getState()).toMatchObject({ status: "skipped", skippedBy: "format" });
@@ -93,17 +104,23 @@ describe("WelcomeScreen first-run band", () => {
   it("keeps onboarding when project creation fails", async () => {
     mocks.failCreate = true;
     render(<WelcomeScreen />);
-    fireEvent.click(screen.getByRole("button", { name: /Create Horizontal project/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Create a video" }));
     expect(await screen.findByText("boom")).toBeInTheDocument();
     expect(useOnboardingStore.getState().status).toBe("unseen");
     expect(useOnboardingStore.getState().formatChosenProjectId).toBeUndefined();
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it("honours skipWelcomeScreen only when the band was not re-opened", () => {
+  it("honours skipWelcomeScreen by going straight to the editor", () => {
     useUIStore.setState({ skipWelcomeScreen: true });
-    useOnboardingStore.setState({ status: "done", bandOpen: true });
     render(<WelcomeScreen />);
+    expect(mocks.navigate).toHaveBeenCalledWith("editor");
+  });
+
+  it("does not auto-skip to the editor when an initial tab was requested", () => {
+    useUIStore.setState({ skipWelcomeScreen: true });
+    render(<WelcomeScreen initialTab="templates" />);
     expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Create a video" })).toBeEnabled();
   });
 });

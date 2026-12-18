@@ -1,19 +1,10 @@
 import {
-  MessageSquare,
   Film,
   Music2,
   Type,
-  Pencil,
   PanelsTopLeft,
   Shapes,
-  Sparkles,
-  BookText,
-  SlidersHorizontal,
-  Bookmark,
-  MessageCircle,
-  History,
   FolderSearch,
-  Tags,
 } from "lucide-react";
 import {
   Button,
@@ -29,20 +20,19 @@ import {
 } from "../../stores/editor-workspace-store";
 import { useT } from "@openreel/i18n/react";
 
+/**
+ * Barre verticale gauche façon Clipchamp : six entrées seulement.
+ * Pas de Modèles, pas d'IA, pas d'effets/filtres, pas de réglages ici.
+ * "Bibliothèque de contenu" regroupe les médias de stock (vidéos, images,
+ * musique, formes, GIPHY...) comme dans Clipchamp.
+ */
 const tools = [
-  ["media", "Media", Film],
-  ["audio", "Audio", Music2],
-  ["text", "Text & captions", Type],
-  ["effects", "Effects", Pencil],
+  ["media", "My media", Film],
+  ["content", "Content library", FolderSearch],
+  ["text", "Text", Type],
   ["transitions", "Transitions", PanelsTopLeft],
+  ["audio", "Music", Music2],
   ["graphics", "Graphics", Shapes],
-  ["ai", "AI Generate", Sparkles],
-  ["recipes", "Recipes", BookText],
-  ["markers", "Markers", Bookmark],
-  ["browser", "Media Browser", FolderSearch],
-  ["metadata", "Metadata", Tags],
-  ["comments", "Comments", MessageCircle],
-  ["versions", "Versions", History],
 ] as const;
 
 export function EditorActionRail() {
@@ -84,13 +74,6 @@ export function EditorActionRail() {
         className="workspace-rail"
       >
         <div className="workspace-rail-scroll" data-testid="workspace-rail-scroll">
-        {railButton(
-          "AI Editor chat",
-          chatVisible,
-          () =>
-            useUIStore.getState().setPanelVisible("agentChat", !chatVisible),
-          <MessageSquare />,
-        )}
         {tools.map(([value, label, Icon]) =>
           railButton(
             label,
@@ -100,12 +83,6 @@ export function EditorActionRail() {
           ),
         )}
         </div>
-        {railButton(
-          "Project settings",
-          !chatVisible && section === "settings",
-          () => choose("settings"),
-          <SlidersHorizontal />,
-        )}
       </nav>
     </TooltipProvider>
   );

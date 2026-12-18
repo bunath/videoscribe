@@ -36,12 +36,10 @@ afterEach(() => {
   initLanguage({ storage: localStorage, systemLanguages: ["en-US"] });
 });
 
-it("renders the welcome screen in Simplified Chinese and keeps brand names", () => {
+it("renders the simplified welcome screen in Simplified Chinese and keeps brand names", () => {
   render(<WelcomeScreen />);
 
   expect(screen.getByText("从想法到导出。")).toBeInTheDocument();
-  expect(screen.getByText("横向")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "创建横向项目" })).toBeInTheDocument();
-  expect(screen.getByText("浏览模板")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "创建视频" })).toBeInTheDocument();
   expect(screen.getAllByText(/Open Reel Video/).length).toBeGreaterThan(0);
 });

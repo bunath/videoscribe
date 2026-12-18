@@ -41,9 +41,9 @@ interface InspectorTabOption {
 
 /** Keep the authored media/text tabs while presenting only real graphic panels. */
 const PRESENTED_TABS: Record<InspectorClipType, readonly InspectorTabOption[]> = {
-  video: [{ value: "transform", label: "Video" }, { value: "audio", label: "Audio" }, { value: "speed", label: "Speed" }, { value: "color", label: "Color" }, { value: "ai", label: "AI" }],
-  image: [{ value: "transform", label: "Image" }, { value: "speed", label: "Speed" }, { value: "color", label: "Color" }, { value: "ai", label: "AI" }],
-  audio: [{ value: "audio", label: "Audio" }, { value: "speed", label: "Speed" }, { value: "ai", label: "AI" }],
+  video: [{ value: "transform", label: "Video" }, { value: "audio", label: "Audio" }, { value: "speed", label: "Speed" }, { value: "color", label: "Color" }],
+  image: [{ value: "transform", label: "Image" }, { value: "speed", label: "Speed" }, { value: "color", label: "Color" }],
+  audio: [{ value: "audio", label: "Audio" }, { value: "speed", label: "Speed" }],
   text: [{ value: "style", label: "Text" }, { value: "animate", label: "Animation" }, { value: "transform", label: "Transform" }],
   shape: [{ value: "style", label: "Shape" }, { value: "animate", label: "Animation" }, { value: "transform", label: "Transform" }, { value: "effects", label: "Effects" }],
   svg: [{ value: "style", label: "SVG" }, { value: "animate", label: "Animation" }, { value: "transform", label: "Transform" }, { value: "effects", label: "Effects" }],

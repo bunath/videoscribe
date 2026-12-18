@@ -41,7 +41,8 @@ function desktopHtmlPlugin() {
 }
 
 export default defineConfig({
-  base: isDesktop ? "./" : "/",
+  // Relative asset URLs let Scribe bundle this editor inside GitHub Pages and Tauri.
+  base: isDesktop ? "./" : process.env.VITE_SCRIBE_BASE || "/",
   plugins: [react(), desktopHtmlPlugin(), stripFfmpegPlugin(isDesktop), pruneFontsPlugin(isDesktop), desktopPreloadPlugin(isDesktop), ortRuntimePlugin()],
   assetsInclude: ["**/*.wasm"],
   resolve: {

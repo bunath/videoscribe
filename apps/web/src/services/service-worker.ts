@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import { isScribeEmbedded } from "../scribe-embed";
+
 interface ServiceWorkerStatus {
   supported: boolean;
   registered: boolean;
@@ -298,6 +300,9 @@ const serviceWorkerManager = new ServiceWorkerManager();
  * Register service worker on app startup
  */
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  // Scribe ships this editor inside its own local/web client bundle. Its root-scoped
+  // worker would otherwise take control of the Scribe site and API.
+  if (isScribeEmbedded()) return null;
   if (typeof window !== "undefined" && window.openreel?.platform === "desktop") {
     return null;
   }

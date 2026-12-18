@@ -210,6 +210,77 @@ export function getSplittableTimelineItemIds(
   return result;
 }
 
+/**
+ * Clipchamp-style split targets (touche S) : quand un ou plusieurs éléments
+ * sont sélectionnés, seuls ceux qui croisent la tête de lecture sont coupés ;
+ * quand rien n'est sélectionné, tous les éléments qui croisent la tête de
+ * lecture sont coupés, sur toutes les pistes non verrouillées.
+ */
+export function getClipchampSplitIds(
+  project: Project,
+  selectedIds: readonly string[],
+  time: number,
+): string[] {
+  if (selectedIds.length > 0) {
+    return getSplittableTimelineItemIds(project, selectedIds, time);
+  }
+  const lockedTracks = new Set(
+    project.timeline.tracks.filter((track) => track.locked).map((track) => track.id),
+  );
+  const result: string[] = [];
+  const visit = (clip: { id: string; trackId: string; startTime: number; duration: number }) => {
+    if (!lockedTracks.has(clip.trackId) && time > clip.startTime && time < clip.startTime + clip.duration) {
+      result.push(clip.id);
+    }
+  };
+  for (const track of project.timeline.tracks) {
+    for (const clip of track.clips) visit({ ...clip, trackId: track.id });
+  }
+  for (const clip of project.textClips ?? []) visit(clip);
+  for (const clip of project.shapeClips ?? []) visit(clip);
+  for (const clip of project.svgClips ?? []) visit(clip);
+  for (const clip of project.stickerClips ?? []) visit(clip);
+  return result;
+}
+
+/**
+ * Après une coupe à `time`, retrouve la 2e partie (morceau de droite) de
+ * l'élément `clipId` : le clip qui commence à `time` sur la même piste.
+ * Clipchamp sélectionne automatiquement cette 2e partie après un S.
+ */
+export function getSplitRightPart(
+  project: Project,
+  clipId: string,
+  time: number,
+): SelectionItem | null {
+  const EPS = 1e-3;
+  const startsAtCut = (clip: { id: string; startTime: number }) =>
+    clip.id !== clipId && Math.abs(clip.startTime - time) < EPS;
+  for (const track of project.timeline.tracks) {
+    if (!track.clips.some((clip) => clip.id === clipId)) continue;
+    const right = track.clips.find(startsAtCut);
+    return right ? { id: right.id, trackId: track.id, type: "clip" } : null;
+  }
+  const overlays: Array<{
+    clips: readonly { id: string; trackId: string; startTime: number }[] | undefined;
+    type: SelectionItem["type"];
+  }> = [
+    { clips: project.textClips, type: "text-clip" },
+    { clips: project.shapeClips, type: "shape-clip" },
+    { clips: project.svgClips, type: "shape-clip" },
+    { clips: project.stickerClips, type: "shape-clip" },
+  ];
+  for (const { clips, type } of overlays) {
+    const origin = clips?.find((clip) => clip.id === clipId);
+    if (!origin) continue;
+    const right = clips?.find(
+      (clip) => clip.trackId === origin.trackId && startsAtCut(clip),
+    );
+    return right ? { id: right.id, trackId: right.trackId, type } : null;
+  }
+  return null;
+}
+
 export function getTimelineSelectionItems(project: Project): SelectionItem[] {
   return getTimelineItemRanges(project).map(toSelectionItem);
 }
