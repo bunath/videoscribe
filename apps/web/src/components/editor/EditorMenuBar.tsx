@@ -307,7 +307,6 @@ export function EditorMenuBar({
         action: command("timeline.fitTimeline"),
         shortcut: "⇧Z",
       },
-      { label: t("Toggle snapping"), action: command("timeline.toggleSnap") },
       null,
       { label: t("Render Effects In to Out"), action: command("sequence.renderEffectsInToOut") },
       { label: t("Render In to Out"), action: command("sequence.renderInToOut"), shortcut: "↵" },

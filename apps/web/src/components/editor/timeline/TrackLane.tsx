@@ -98,6 +98,13 @@ interface TrackLaneProps {
   selectedKeyframeIds?: string[];
   onSelectTransition: (transitionId: string, trackId: string) => void;
   selectedTransitionId?: string | null;
+  /** Façon Clipchamp : pas d'en-tête de piste — la poignée de déplacement
+      vit sur le bord gauche du couloir, et le couloir est la cible du drop. */
+  draggedTrackId?: string | null;
+  onTrackDragStart?: (e: React.DragEvent, trackId: string) => void;
+  onTrackDragOver?: (e: React.DragEvent) => void;
+  onTrackDrop?: (e: React.DragEvent, targetTrackId: string) => void;
+  onTrackDragEnd?: () => void;
 }
 
 export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane({
@@ -132,6 +139,11 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   selectedKeyframeIds = [],
   onSelectTransition,
   selectedTransitionId = null,
+  draggedTrackId = null,
+  onTrackDragStart,
+  onTrackDragOver,
+  onTrackDrop,
+  onTrackDragEnd,
 }) {
   const t = useT();
   const isExpanded = useTimelineStore((state) => state.expandedTracks.has(track.id));
@@ -140,6 +152,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropRejected, setDropRejected] = useState(false);
   const [dropHint, setDropHint] = useState("Drop to add clip");
+  const [isTrackDragOver, setIsTrackDragOver] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const laneRef = useRef<HTMLDivElement>(null);
   // Empty-space click selects the gap under it (Trim mode). Clips stop their
@@ -185,6 +198,15 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
 
   const handleDragOver = useCallback(
     (e: React.DragEvent) => {
+      // Un déplacement de piste est en cours : le couloir est sa cible,
+      // pas celle d'un média.
+      if (draggedTrackId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setIsTrackDragOver(true);
+        onTrackDragOver?.(e);
+        return;
+      }
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
       setIsDragOver(true);
@@ -240,10 +262,11 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
           : "Drop to add clip",
       );
     },
-    [mediaItems, pixelsPerSecond, t, track.id],
+    [mediaItems, pixelsPerSecond, t, track.id, draggedTrackId, onTrackDragOver],
   );
 
   const handleDragLeave = useCallback(() => {
+    setIsTrackDragOver(false);
     setIsDragOver(false);
     setDropRejected(false);
     setDropHint("Drop to add clip");
@@ -251,6 +274,14 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
 
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
+      // Fin d'un déplacement de piste : réordonner, pas déposer un média.
+      if (draggedTrackId) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsTrackDragOver(false);
+        onTrackDrop?.(e, track.id);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       setIsDragOver(false);
@@ -352,6 +383,8 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       snapSettings,
       track.id,
       track.name,
+      draggedTrackId,
+      onTrackDrop,
     ],
   );
 
@@ -475,7 +508,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   const toolGesture = useTimelineToolGesture(laneRef, pixelsPerSecond, onSelectClip);
 
   return (
-    <div className="relative" data-phone-track={phone ? track.type : undefined} style={phone ? { height: trackHeight } : undefined}>
+    <div className={`workspace-timeline-lane relative ${draggedTrackId === track.id ? "opacity-50" : ""}`} data-phone-track={phone ? track.type : undefined} style={phone ? { height: trackHeight } : undefined}>
       <div
         ref={laneRef}
         data-track-lane={track.id}
@@ -495,6 +528,24 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {/* Façon Clipchamp : pas d'en-tête de piste — une poignée discrète
+            sur le bord gauche du couloir, visible au survol, pour glisser
+            la piste et la réordonner (audio partout, comme en v3). */}
+        {!phone && onTrackDragStart && (
+          <div
+            data-track-drag-handle={track.id}
+            draggable
+            title={t("Drag to reorder track")}
+            onDragStart={(e) => onTrackDragStart(e, track.id)}
+            onDragEnd={onTrackDragEnd}
+            className="workspace-track-drag-handle absolute left-0 top-0 bottom-0 z-20 flex w-[14px] cursor-grab items-center justify-center active:cursor-grabbing"
+          >
+            <span aria-hidden className="text-[10px] leading-none text-fg-muted">⋮⋮</span>
+          </div>
+        )}
+        {isTrackDragOver && draggedTrackId !== track.id && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[2px] bg-accent" />
+        )}
         {selectedGap && (() => {
           const [start, end] = selectedGap.split(":").map(Number);
           return (
