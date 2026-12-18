@@ -118,14 +118,11 @@ export function WorkspaceTextPanel({
   const selectedText = useProjectStore((s) => selectedTextId ? s.project.textClips?.find(
     (clip) => clip.id === selectedTextId,
   ) : undefined);
-  const advancedMode = useEditorWorkspaceStore((s) => s.advancedMode);
   const allTitles: TitlePreset[] = [...referenceTitles, ...presets];
-  // Mode Simple : titres fixes seulement. Mode Avancé : + titres animés
-  // (ex. « Machine à écrire »). « Voir tout » étend la liste des fixes.
+  // Tous les titres sont proposés, animés compris (ex. « Machine à écrire »).
+  // « Voir tout » étend la liste des fixes.
   const staticTitles = showAll ? allTitles : referenceTitles;
-  const visibleTitles = advancedMode
-    ? [...scribeAnimatedTitles, ...staticTitles]
-    : staticTitles;
+  const visibleTitles = [...scribeAnimatedTitles, ...staticTitles];
   const add = async (text: string, style: Partial<TextStyle>, animation?: TextAnimation) => {
     const time = useTimelineStore.getState().playheadPosition;
     const created = await insertTimelineOverlay(time, 5, (trackId) =>
