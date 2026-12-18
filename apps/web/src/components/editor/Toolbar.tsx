@@ -96,8 +96,6 @@ export const Toolbar: React.FC = () => {
     else useUIStore.getState().openModal("export");
   }, []);
   const aiMode = useUIStore((s) => s.panels.agentChat?.visible ?? false);
-  const advancedMode = useEditorWorkspaceStore((s) => s.advancedMode);
-  const setAdvancedMode = useEditorWorkspaceStore((s) => s.setAdvancedMode);
   const [isCompressOpen, setIsCompressOpen] = useState(false);
   // Dialogs are fetched the first time they open and then stay mounted so their close animation still plays.
   const aiConnectionOpen = useEditorWorkspaceStore((s) => s.aiConnectionOpen);
@@ -494,11 +492,6 @@ export const Toolbar: React.FC = () => {
             (.oreelpack) à envoyer à quelqu'un — l'action la plus proche qui
             existe (même dialogue que « Backup » hors Scribe). */}
         {SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" type="button" data-testid="toolbar-share-button" className="workspace-share bg-bg-1 border-border rounded-lg" aria-label={t("Share")} title={t("Share this project")} onClick={() => setIsShareOpen(true)}><Share2 size={14} aria-hidden /> {t("Share")}</ShadcnButton>}
-        {/* Simple / Avancé façon Clipchamp : les titres animés et les fonctions avancées n'apparaissent qu'en mode Avancé. */}
-        <div role="group" aria-label={t("Editing mode")} className="workspace-mode">
-          <ShadcnButton variant="ghost" aria-pressed={!advancedMode} onClick={() => setAdvancedMode(false)}>{t("Simple")}</ShadcnButton>
-          <ShadcnButton variant="ghost" aria-pressed={advancedMode} onClick={() => setAdvancedMode(true)}>{t("Advanced")}</ShadcnButton>
-        </div>
         {/* Export */}
         {isDesktop ? <DesktopExportButton /> : <EditorExportControl
           state={exportState} disabled={false} onOpen={openExportDialog}
