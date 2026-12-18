@@ -10,7 +10,6 @@ import { useEditorWorkspaceStore, type AssetSection } from "../../stores/editor-
 import { WorkspaceTabs, workspaceTabPanel } from "./WorkspacePrimitives";
 import { WorkspaceSettingsPanel } from "./WorkspaceSettingsPanel";
 import { VoiceOverPanel } from "./inspector/VoiceOverPanel";
-import { TextToSpeechPanel } from "./inspector/TextToSpeechPanel";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { formatMediaFileSize, getMediaFileSize, getMediaLibrarySizeLabel } from "./media-library-size";
@@ -34,8 +33,6 @@ import { MEDIA_COLUMNS, RAW_FILE_ACCEPT, groupCinemaDng, interpretedDisplaySize,
 import { enqueueImportBatch, takeNextImportBatch, type PendingImportBatch } from "../../services/import-batch-queue";
 import { importCinemaDngSequence, looksLikeCinemaDngFrame } from "../../services/cinemadng-sequence";
 import { AspectRatioMatchDialog } from "./dialogs/AspectRatioMatchDialog";
-import { VersionsPanel } from "./VersionsPanel";
-import { TemplatesTab } from "./panels/TemplatesTab";
 import {
   EffectsPanel,
   TransitionsPanel,
@@ -71,10 +68,7 @@ const WorkspaceGraphicsPanel = lazy(() => import("./WorkspaceGraphicsPanel").the
 const MusicLibraryPanel = lazy(() => import("./inspector/MusicLibraryPanel").then((module) => ({ default: module.MusicLibraryPanel })));
 
 const panelFallback = <div className="h-full" role="status" aria-label={translateNow("Loading panel")} />;
-const WorkspaceGeneratePanel = React.lazy(() => import("./WorkspaceGeneratePanel").then((m) => ({ default: m.WorkspaceGeneratePanel })));
-const WorkspaceRecipesPanel = React.lazy(() => import("./panels/WorkspaceRecipesPanel").then((m) => ({ default: m.WorkspaceRecipesPanel })));
 const MediaBrowserPanel = React.lazy(() => import("./MediaBrowserPanel").then((m) => ({ default: m.MediaBrowserPanel })));
-const MetadataPanel = React.lazy(() => import("./MetadataPanel").then((m) => ({ default: m.MetadataPanel })));
 const MarkersPanel = React.lazy(() => import("./MarkersPanel").then((m) => ({ default: m.MarkersPanel })));
 const CommentsPanel = React.lazy(() => import("./CommentsPanel").then((m) => ({ default: m.CommentsPanel })));
 
@@ -1516,7 +1510,7 @@ export const AssetsPanel: React.FC = () => {
       case "settings":
         return <WorkspaceSettingsPanel />;
       case "audio":
-        return <div className="workspace-audio-panel flex flex-col h-full min-h-0"><WorkspaceTabs label="Audio sources" value={audioSource === "tts" ? "voiceover" : audioSource} onChange={setAudioSource} options={[{value:"music",label:"Music"},{value:"sfx",label:"Sound FX"},{value:"voiceover",label:"Voiceover"}]} /><div className="flex-1 min-h-0 overflow-auto" {...workspaceTabPanel("Audio sources",audioSource === "tts" ? "voiceover" : audioSource)}>{audioSource === "voiceover" ? <VoiceOverPanel /> : audioSource === "tts" ? <TextToSpeechPanel /> : <Suspense fallback={null}><MusicLibraryPanel source={audioSource === "sfx" ? "sfx" : "music"} /></Suspense>}</div><div className="workspace-audio-footer p-2.5 border-t border-border flex gap-2"><ShadcnButton variant="secondary" className="flex-1 h-8 text-xs" onClick={() => setAudioSource("voiceover")}><AudioLibraryIcon name="voiceover" className="workspace-audio-icon workspace-audio-voice-icon" />{t("Voiceover")}</ShadcnButton><ShadcnButton variant="secondary" className="flex-1 h-8 text-xs" onClick={() => setAudioSource("tts")}><AudioLibraryIcon name="speech" className="workspace-audio-icon workspace-audio-speech-icon" />{t("Text to speech")}</ShadcnButton></div></div>;
+        return <div className="workspace-audio-panel flex flex-col h-full min-h-0"><WorkspaceTabs label="Audio sources" value={audioSource === "tts" ? "music" : audioSource} onChange={setAudioSource} options={[{value:"music",label:"Music"},{value:"sfx",label:"Sound FX"},{value:"voiceover",label:"Voiceover"}]} /><div className="flex-1 min-h-0 overflow-auto" {...workspaceTabPanel("Audio sources",audioSource === "tts" ? "music" : audioSource)}>{audioSource === "voiceover" ? <VoiceOverPanel /> : <Suspense fallback={null}><MusicLibraryPanel source={audioSource === "sfx" ? "sfx" : "music"} /></Suspense>}</div></div>;
       case "graphics":
         return <Suspense fallback={null}><WorkspaceGraphicsPanel backgrounds={BACKGROUND_PRESETS} onImportBackground={handleImportBackground} generatingBackground={generatingBackground} /></Suspense>;
       case "text":
@@ -1534,17 +1528,11 @@ export const AssetsPanel: React.FC = () => {
           </div>
         );
       case "ai":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
-            <React.Suspense fallback={panelFallback}><WorkspaceGeneratePanel /></React.Suspense>
-          </div>
-        );
+        // Génération IA retirée (refonte Clipchamp : pas d'IA du tout).
+        return null;
       case "recipes":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
-            <React.Suspense fallback={panelFallback}><WorkspaceRecipesPanel key={projectId} /></React.Suspense>
-          </div>
-        );
+        // Recettes retirées de l'interface Clipchamp.
+        return null;
       case "markers":
         return (
           <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
@@ -1552,17 +1540,16 @@ export const AssetsPanel: React.FC = () => {
           </div>
         );
       case "browser":
+      case "content":
+        // "Bibliothèque de contenu" façon Clipchamp : médias de stock.
         return (
           <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
             <React.Suspense fallback={panelFallback}><MediaBrowserPanel /></React.Suspense>
           </div>
         );
       case "metadata":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
-            <React.Suspense fallback={panelFallback}><MetadataPanel /></React.Suspense>
-          </div>
-        );
+        // Métadonnées retirées de l'interface Clipchamp.
+        return null;
       case "comments":
         return (
           <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
@@ -1570,17 +1557,11 @@ export const AssetsPanel: React.FC = () => {
           </div>
         );
       case "versions":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
-            <VersionsPanel key={projectId} />
-          </div>
-        );
+        // Versions retirées de l'interface Clipchamp.
+        return null;
       case "templates":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
-            <TemplatesTab />
-          </div>
-        );
+        // Modèles retirés (refonte Clipchamp : pas de modèles).
+        return null;
       default:
         return null;
     }
