@@ -13,6 +13,7 @@ import {
   type Project,
 } from "@openreel/core";
 import { translateNow } from "@openreel/i18n/translate";
+import { isScribeEmbedded } from "../scribe-embed";
 
 export interface ExportRunnerState {
   isExporting: boolean;
@@ -35,6 +36,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ac3: "audio/ac3",
   ec3: "audio/eac3",
 };
+const SCRIBE_EMBEDDED = isScribeEmbedded();
 
 export function mimeForExt(ext: string): string {
   return MIME_BY_EXT[ext] ?? "application/octet-stream";
@@ -262,9 +264,76 @@ async function createOpfsDownloadWritable(
   } as unknown as FileSystemWritableFileStream;
 }
 
+/** Stream an embedded Scribe export to OPFS, then let the host upload it in chunks. */
+async function createScribeOpfsExportWritable(
+  filename: string,
+  mime: string,
+): Promise<FileSystemWritableFileStream | null> {
+  if (!SCRIBE_EMBEDDED || window.parent === window) return null;
+  const root = await getOpfsRoot();
+  if (!root) return null;
+  const now = Date.now();
+  await sweepStaleOpfsTemps(root, now);
+  const tmpName = `${OPFS_TMP_PREFIX}${now}-scribe-${Math.random().toString(36).slice(2)}.tmp`;
+  let fileHandle: OpfsWriteHandle;
+  let writable: FileSystemWritableFileStream;
+  try {
+    fileHandle = (await root.getFileHandle(tmpName, { create: true })) as OpfsWriteHandle;
+    if (typeof fileHandle.createWritable !== "function") {
+      await root.removeEntry(tmpName).catch(() => undefined);
+      return null;
+    }
+    writable = await fileHandle.createWritable({ keepExistingData: false });
+  } catch (error) {
+    await root.removeEntry(tmpName).catch(() => undefined);
+    console.warn("[scribe-export] OPFS unavailable; using a bounded memory fallback", error);
+    return null;
+  }
+
+  return {
+    async seek(position: number) { await writable.seek(position); },
+    async write(data: unknown) { await writable.write(data as Parameters<typeof writable.write>[0]); },
+    async truncate(size: number) { await writable.truncate(size); },
+    async close() {
+      await writable.close();
+      try {
+        const file = await fileHandle.getFile();
+        if (!file.size) throw new Error("L’export a produit un fichier vide.");
+        await sendScribeExport(new File([file], filename, { type: mime, lastModified: Date.now() }));
+      } finally {
+        await root.removeEntry(tmpName).catch(() => undefined);
+      }
+    },
+    async abort() {
+      await writable.abort().catch(() => undefined);
+      await root.removeEntry(tmpName).catch(() => undefined);
+    },
+  } as unknown as FileSystemWritableFileStream;
+}
+
+function sendScribeExport(file: File): Promise<void> {
+  if (!SCRIBE_EMBEDDED || window.parent === window) return Promise.reject(new Error("Le pont d’export Scribe est indisponible."));
+  const requestId = `export-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("message", onMessage);
+    };
+    const timeout = window.setTimeout(() => { cleanup(); reject(new Error("Le transfert vers Scribe n’a pas répondu.")); }, 6 * 60 * 60 * 1000);
+    const onMessage = (event: MessageEvent<{ type?: string; requestId?: string; message?: string }>) => {
+      if (event.source !== window.parent || event.origin !== window.location.origin || event.data?.requestId !== requestId) return;
+      if (event.data.type === "SCRIBE_EXPORT_SAVED") { cleanup(); resolve(); }
+      if (event.data.type === "SCRIBE_EXPORT_ERROR") { cleanup(); reject(new Error(event.data.message || "Scribe n’a pas pu enregistrer l’export.")); }
+    };
+    window.addEventListener("message", onMessage);
+    window.parent.postMessage({ type: "SCRIBE_EXPORT", requestId, name: file.name, size: file.size, blob: file }, window.location.origin);
+  });
+}
+
 function createBufferedDownloadWritable(
   filename: string,
   mime: string,
+  scribeDelivery = false,
 ): FileSystemWritableFileStream {
   let buffer = new Uint8Array(1024 * 1024);
   let length = 0;
@@ -305,7 +374,9 @@ function createBufferedDownloadWritable(
     async close() {
       checkOpen();
       if (!length) throw new Error("Export produced an empty file");
-      triggerAnchorDownload(new Blob([buffer.slice(0, length)], { type: mime }), filename);
+      const output = new Blob([buffer.subarray(0, length)], { type: mime });
+      if (scribeDelivery) await sendScribeExport(new File([output], filename, { type: mime, lastModified: Date.now() }));
+      else triggerAnchorDownload(output, filename);
       finished = true;
       buffer = new Uint8Array(0);
     },
@@ -333,6 +404,9 @@ export async function createDownloadWritable(
   options?: { delivery?: ExportDeliveryMode },
 ): Promise<FileSystemWritableFileStream> {
   const ext = filename.split(".").pop() || "mp4";
+  if (SCRIBE_EMBEDDED && window.parent !== window && ext === "mp4") {
+    return (await createScribeOpfsExportWritable(filename, mime)) ?? createBufferedDownloadWritable(filename, mime, true);
+  }
   if (options?.delivery === "download") return createFallbackWritable(filename, mime);
 
   if (typeof window.openreel?.fs?.showSaveDialog === "function") {

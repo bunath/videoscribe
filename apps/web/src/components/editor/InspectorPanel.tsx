@@ -12,7 +12,6 @@ import React, {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useProjectStore } from "../../stores/project-store";
-import { useTimelineStore } from "../../stores/timeline-store";
 import { useUIStore, type SelectionItem } from "../../stores/ui-store";
 import { isClipDragActive, subscribeClipDragActivity } from "./timeline/clip-drag-activity";
 import { InspectorSelectionProvider } from "./inspector/shell/InspectorSelection";
@@ -22,13 +21,7 @@ import {
   getProjectClipCapabilities,
 } from "@openreel/core";
 import { mergeEditingTemplateControlValues } from "./panels/EditingTemplateControls";
-import {
-  getAudioBridgeEffects,
-  initializeAudioBridgeEffects,
-  DEFAULT_NOISE_REDUCTION,
-} from "../../bridges/audio-bridge-effects";
 import { toast } from "../../stores/notification-store";
-import { getNoiseReductionPreset } from "./inspector/noise-reduction-presets";
 import { ScrollArea } from "@openreel/ui";
 import {
   getTabIdsForClipType,
@@ -43,7 +36,6 @@ import { InspectorTabErrorBoundary } from "./inspector/shell/InspectorTabErrorBo
 import { InspectorSection } from "./inspector/shell/InspectorSection";
 import { TransformTab } from "./inspector/tabs/TransformTab";
 import {
-  AiTab,
   AnimateTab,
   AudioTab,
   ColorTab,
@@ -55,7 +47,6 @@ import {
   TransitionInspector,
   prefetchInspectorPanels,
 } from "./inspector/lazy-inspector-panels";
-import { QuickEditBar } from "./QuickEditBar";
 import { useInspectorNavigationStore } from "../../stores/inspector-navigation-store";
 import { getTrackBadge } from "./timeline/track-badge";
 import { resetClipTransform } from "../../services/reset-clip-transform";
@@ -68,13 +59,8 @@ import { translateNow } from "@openreel/i18n/translate";
 const SubtitleInspector = lazyWithRetry(() =>
   import("./inspector/SubtitleInspector").then((module) => ({ default: module.SubtitleInspector })),
 );
-const MultiCameraPanel = lazyWithRetry(
-  () => import("./inspector/MultiCameraPanel"),
-);
 
 // Initialize engines as singletons
-
-const Section = InspectorSection;
 
 const EmptyState: React.FC = () => {
   const t = useT();
@@ -115,7 +101,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
     getClipTransition,
     updateClipTransition,
     removeClipTransition,
-    importSRT,
     getSubtitle,
     getEditingTemplate,
     updateEditingTemplateApplication,
@@ -126,7 +111,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
       getClipTransition: state.getClipTransition,
       updateClipTransition: state.updateClipTransition,
       removeClipTransition: state.removeClipTransition,
-      importSRT: state.importSRT,
       getSubtitle: state.getSubtitle,
       getEditingTemplate: state.getEditingTemplate,
       updateEditingTemplateApplication: state.updateEditingTemplateApplication,
@@ -135,15 +119,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
   );
   const project = useProjectStore((state) => state.project);
   const clearSelection = useUIStore((state) => state.clearSelection);
-  const effectApplicationClipId = useUIStore(
-    (state) => state.effectApplicationClipId,
-  );
-  const startEffectApplication = useUIStore(
-    (state) => state.startEffectApplication,
-  );
-  const finishEffectApplication = useUIStore(
-    (state) => state.finishEffectApplication,
-  );
   const selectedClipIds = useMemo(
     () =>
       selectedItems
@@ -156,19 +131,14 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
         .map((item) => item.id),
     [selectedItems],
   );
-  const pausePlayback = useTimelineStore((state) => state.pause);
-  const lockPlayback = useTimelineStore((state) => state.lockPlayback);
-  const unlockPlayback = useTimelineStore((state) => state.unlockPlayback);
   const getTitleEngine = useEngineStore((state) => state.getTitleEngine);
   const getGraphicsEngine = useEngineStore((state) => state.getGraphicsEngine);
 
   const [expandedRecipeApplicationId, setExpandedRecipeApplicationId] =
     useState<string | null>(null);
-  const [captionWordsPerLine, setCaptionWordsPerLine] = useState(5);
   const [recipeControlValues, setRecipeControlValues] = useState<
     Record<string, Record<string, EditingTemplatePrimitive>>
   >({});
-  const srtInputRef = useRef<HTMLInputElement>(null);
   const selectionScope = JSON.stringify([project.id, selectedClipIds]);
   const navigationOwner = useRef(selectionScope);
 
@@ -319,9 +289,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
     project,
   ]);
 
-  // Force re-render trigger - increment to force recalculation of engine values
-  const [, forceUpdate] = React.useReducer((x) => x + 1, 0);
-
   const clipId = selectedClip?.id || "";
 
   // Get updateClipTransform from store
@@ -363,266 +330,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
       updateShapeTransform,
       updateTextTransform,
     ],
-  );
-
-  const {
-    addVideoEffect,
-    updateVideoEffect,
-    getAudioEffects,
-    updateAudioEffect,
-    toggleAudioEffect,
-  } = useProjectStore(
-    useShallow((state) => ({
-      addVideoEffect: state.addVideoEffect,
-      updateVideoEffect: state.updateVideoEffect,
-      getAudioEffects: state.getAudioEffects,
-      updateAudioEffect: state.updateAudioEffect,
-      toggleAudioEffect: state.toggleAudioEffect,
-    })),
-  );
-
-  const [isEnhancingAudio, setIsEnhancingAudio] = useState(false);
-  const [audioEnhanced, setAudioEnhanced] = useState(false);
-  const isApplyingSelectedClipEffect =
-    effectApplicationClipId !== null &&
-    effectApplicationClipId === selectedClip?.id;
-
-  const waitForEffectApplicationPaint = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => resolve());
-        });
-      }),
-    [],
-  );
-
-  const applyClipEffectWithPlaybackLock = useCallback(
-    async (
-      clipId: string,
-      label: string,
-      apply: () => void | Promise<void>,
-      // "project": the edit is a tracked project change (the render cache already
-      // invalidated exactly its frames); "audio": no pixels change.
-      // Default "engine": pixel state lives outside the project, flush render files.
-      pixelScope: "engine" | "project" | "audio" = "engine",
-    ) => {
-      const store = useProjectStore.getState();
-      const currentClip =
-        store.getClip(clipId) ??
-        store.getTextClip(clipId) ??
-        store.getShapeClip(clipId) ??
-        store.getSVGClip(clipId) ??
-        store.getStickerClip(clipId);
-      const track = store.project.timeline.tracks.find(
-        (candidate) => candidate.id === currentClip?.trackId,
-      );
-      if (
-        !currentClip ||
-        !track ||
-        track.locked ||
-        useUIStore.getState().exportState.isExporting ||
-        useUIStore.getState().effectApplicationClipId !== null ||
-        useTimelineStore.getState().playbackLockedReason
-      )
-        return;
-      const projectId = store.project.id;
-      pausePlayback();
-      lockPlayback(label);
-      startEffectApplication(clipId, label);
-
-      try {
-        await waitForEffectApplicationPaint();
-        if (useProjectStore.getState().project.id !== projectId) return;
-        await apply();
-        window.dispatchEvent(
-          new CustomEvent(
-            "openreel:preview-invalidate",
-            pixelScope === "engine" ? undefined : { detail: { audioOnly: true } },
-          ),
-        );
-        await waitForEffectApplicationPaint();
-      } finally {
-        if (useUIStore.getState().effectApplicationClipId === clipId) {
-          finishEffectApplication();
-          if (useTimelineStore.getState().playbackLockedReason === label)
-            unlockPlayback();
-        }
-      }
-    },
-    [
-      finishEffectApplication,
-      lockPlayback,
-      pausePlayback,
-      startEffectApplication,
-      unlockPlayback,
-      waitForEffectApplicationPaint,
-    ],
-  );
-
-  const handleRemoveBackground = useCallback(() => {
-    if (!selectedClip) return;
-    void applyClipEffectWithPlaybackLock(
-      selectedClip.id,
-      "Applying background removal",
-      async () => {
-        const store = useProjectStore.getState();
-        const current = store.getVideoEffects(selectedClip.id).find(effect => effect.type === "chromaKey");
-        if (current) await store.toggleVideoEffect(selectedClip.id, current.id, true);
-        else await store.addVideoEffect(selectedClip.id, "chromaKey", { tolerance: 0.35 });
-      },
-    );
-  }, [applyClipEffectWithPlaybackLock, selectedClip]);
-
-  const handleEnhanceAudio = useCallback(async () => {
-    if (!selectedClip) return;
-    setIsEnhancingAudio(true);
-    try {
-      await applyClipEffectWithPlaybackLock(
-        selectedClip.id,
-        "Applying audio cleanup",
-        async () => {
-          await initializeAudioBridgeEffects();
-          const bridge = getAudioBridgeEffects();
-          const noiseCleanupConfig = {
-            ...DEFAULT_NOISE_REDUCTION,
-            ...getNoiseReductionPreset("speech").config,
-          };
-
-          const existingNoiseReduction = getAudioEffects(selectedClip.id).find(
-            (effect) => effect.type === "noiseReduction",
-          );
-
-          if (existingNoiseReduction) {
-            await updateAudioEffect(
-              selectedClip.id,
-              existingNoiseReduction.id,
-              noiseCleanupConfig as unknown as Record<string, unknown>,
-            );
-            await toggleAudioEffect(
-              selectedClip.id,
-              existingNoiseReduction.id,
-              true,
-            );
-          } else {
-            const result = bridge.applyNoiseReduction(
-              selectedClip.id,
-              noiseCleanupConfig,
-            );
-
-            if (!result.success) {
-              throw new Error(result.error ?? "Failed to apply noise cleanup");
-            }
-          }
-
-          setAudioEnhanced(true);
-          setTimeout(() => setAudioEnhanced(false), 2000);
-          toast.success(
-            translateNow("Noise cleanup applied"),
-            translateNow("Fine-tune or switch presets in Background Noise Removal."),
-          );
-
-          forceUpdate();
-        },
-        "audio",
-      );
-    } catch (error) {
-      console.error("Failed to enhance audio:", error);
-      toast.error(
-        translateNow("Could not clean up audio"),
-        error instanceof Error
-          ? error.message
-          : translateNow("Noise cleanup could not be applied to this clip."),
-      );
-    } finally {
-      setIsEnhancingAudio(false);
-    }
-  }, [
-    applyClipEffectWithPlaybackLock,
-    selectedClip,
-    forceUpdate,
-    getAudioEffects,
-    toggleAudioEffect,
-    updateAudioEffect,
-  ]);
-
-  const handleAutoColor = useCallback(async () => {
-    if (!selectedClip) return;
-    await applyClipEffectWithPlaybackLock(
-      selectedClip.id,
-      "Applying auto color",
-      async () => {
-        const satEffect = await addVideoEffect(selectedClip.id, "saturation");
-        const contEffect = await addVideoEffect(selectedClip.id, "contrast");
-        const brightEffect = await addVideoEffect(
-          selectedClip.id,
-          "brightness",
-        );
-        if (satEffect) {
-          await updateVideoEffect(selectedClip.id, satEffect.id, {
-            value: 1.15,
-          });
-        }
-        if (contEffect) {
-          await updateVideoEffect(selectedClip.id, contEffect.id, {
-            value: 1.1,
-          });
-        }
-        if (brightEffect) {
-          await updateVideoEffect(selectedClip.id, brightEffect.id, {
-            value: 5,
-          });
-        }
-      },
-      "project",
-    );
-  }, [
-    addVideoEffect,
-    applyClipEffectWithPlaybackLock,
-    selectedClip,
-    updateVideoEffect,
-  ]);
-
-  const handleSRTImport = useCallback(
-    async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      try {
-        const srtContent = await file.text();
-        const result = await importSRT(srtContent, {
-          sourceClipId: selectedTimelineClip?.id,
-          maxWordsPerLine: captionWordsPerLine,
-        });
-
-        if (result.success) {
-          if (result.errors.length > 0) {
-            toast.warning(
-              translateNow("Captions imported with warnings"),
-              translateNow("{length} subtitle segment(s) were skipped.", { length: String(result.errors.length) }),
-            );
-          } else {
-            toast.success(
-              translateNow("Captions imported"),
-              translateNow("Each cue is now an editable text clip on the Captions track."),
-            );
-          }
-        } else {
-          toast.error(
-            translateNow("Caption import failed"),
-            result.errors[0] || translateNow("No valid captions found."),
-          );
-        }
-      } catch {
-        toast.error(
-          translateNow("Caption import failed"),
-          translateNow("Could not read the selected subtitle file."),
-        );
-      } finally {
-        event.target.value = "";
-      }
-    },
-    [captionWordsPerLine, importSRT, selectedTimelineClip?.id],
   );
 
   // Default transform
@@ -983,26 +690,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
             : {})}
           className="workspace-inspector-content"
         >
-          {visibleInspectorTab === "ai" &&
-            selectedTimelineClip &&
-            selectedClipIds.length === 1 && (
-              <QuickEditBar
-                clipId={selectedTimelineClip.id}
-                onCleanAudio={handleEnhanceAudio}
-                isCleaningAudio={isEnhancingAudio}
-              />
-            )}
-          <div hidden={!selectedClip || visibleInspectorTab !== "ai"}>
-            <Section title={t("Multi-Camera Editing")} sectionId="multicam">
-              <InspectorTabErrorBoundary>
-                <React.Suspense
-                  fallback={<p role="status">{t("Loading camera tools…")}</p>}
-                >
-                  <MultiCameraPanel key={project.id} />
-                </React.Suspense>
-              </InspectorTabErrorBoundary>
-            </Section>
-          </div>
           {selectedClipIds.length > 1 ? (
             <MultiClipInspector clipIds={selectedClipIds} />
           ) : selectedClip ? (
@@ -1099,32 +786,6 @@ const InspectorPanelBody = React.memo(function InspectorPanelBody({ selectedItem
                         clipId={clipId}
                         clipType={clipType}
                         showTextSection={showTextSection}
-                      />
-                    )}
-                  </div>
-                )}
-
-                {tabIds.includes("ai") && (
-                  <div hidden={!(visibleInspectorTab === "ai")}>
-                    {tabMounted("ai") && (
-                      <AiTab
-                        clipId={clipId}
-                        clipType={clipType}
-                        showVideoControls={showVideoControls}
-                        showAudioEffects={showAudioEffects}
-                        showVideoEffects={showVideoEffects}
-                        handleSRTImport={handleSRTImport}
-                        srtInputRef={srtInputRef}
-                        handleRemoveBackground={handleRemoveBackground}
-                        handleEnhanceAudio={handleEnhanceAudio}
-                        handleAutoColor={handleAutoColor}
-                        isEnhancingAudio={isEnhancingAudio}
-                        audioEnhanced={audioEnhanced}
-                        isApplyingSelectedClipEffect={
-                          isApplyingSelectedClipEffect
-                        }
-                        captionWordsPerLine={captionWordsPerLine}
-                        onCaptionWordsPerLineChange={setCaptionWordsPerLine}
                       />
                     )}
                   </div>

@@ -9,7 +9,8 @@ import { WindowControls } from "../../desktop/shell/WindowControls";
 import { Button as ShadcnButton, Input } from "@openreel/ui";
 import { EditorHeaderIcon } from "./EditorHeaderIcon";
 import { EditorExportControl } from "./EditorExportControl";
-import { getQuickExportPresets, type QuickExportPresetId } from "../../services/quick-export-presets";
+import { getQuickExportPresets, type QuickExportPresetId, type QuickVideoExportSettings } from "../../services/quick-export-presets";
+import { cacheScribeMediaForExport, type ScribeExportMediaCache } from "../../services/scribe-export-media";
 import { WorkspaceSaveStatus } from "./WorkspaceSaveStatus";
 import { EditorMenuBar } from "./EditorMenuBar";
 import React, { lazy, Suspense, useCallback, useState, useEffect, useMemo, useRef } from "react";
@@ -36,6 +37,7 @@ import { toast } from "../../stores/notification-store";
 import { useAnalytics, AnalyticsEvents } from "../../hooks/useAnalytics";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { isScribeEmbedded } from "../../scribe-embed";
 
 // Dialogs that only open on demand stay out of the editor chunk (bundle-budgets.json).
 // Settings (API keys, MCP, watch folders, render cache) is not a first-paint feature: its chunk loads the first time it opens.
@@ -46,10 +48,16 @@ const CollaborationDialog = lazy(() => import("./CollaborationDialog").then((m) 
 const ExportDialog = lazy(() => import("./ExportDialog").then((m) => ({ default: m.ExportDialog })));
 const ScreenRecorder = lazy(() => import("./ScreenRecorder").then((m) => ({ default: m.ScreenRecorder })));
 const ProjectPackageDialog = lazy(() => import("./ProjectPackageDialog").then((m) => ({ default: m.ProjectPackageDialog })));
+const SCRIBE_STUDENT_MODE = isScribeEmbedded();
 
 
 export const Toolbar: React.FC = () => {
   const t = useT();
+  const [scribeExportOpen, setScribeExportOpen] = useState(false);
+  const [scribeMediaPreparation, setScribeMediaPreparation] = useState<{ percent: number; currentName: string; currentBytes: number; totalBytes: number } | null>(null);
+  const [scribeExportError, setScribeExportError] = useState("");
+  const [pendingScribeExportHeight, setPendingScribeExportHeight] = useState<480 | 720 | 1080 | null>(null);
+  const scribeExportMediaCache = useRef<ScribeExportMediaCache | null>(null);
   const phone = usePhoneEditor();
   const isDesktop = typeof window !== "undefined" && window.openreel?.platform === "desktop";
   const nativePlatform = /Mac/i.test(navigator.platform) ? "darwin" : /Win/i.test(navigator.platform) ? "win32" : "linux";
@@ -63,10 +71,13 @@ export const Toolbar: React.FC = () => {
   const isExportDialogOpen = activeModal === "export";
   const openExportDialog = useCallback(() => {
     if (useUIStore.getState().exportState.isExporting) return;
+    if (SCRIBE_STUDENT_MODE) { setScribeExportOpen(true); return; }
     if (window.openreel?.platform === "desktop") window.dispatchEvent(new CustomEvent("openreel:menu:export"));
     else useUIStore.getState().openModal("export");
   }, []);
   const aiMode = useUIStore((s) => s.panels.agentChat?.visible ?? false);
+  const advancedMode = useEditorWorkspaceStore((s) => s.advancedMode);
+  const setAdvancedMode = useEditorWorkspaceStore((s) => s.setAdvancedMode);
   const [isCompressOpen, setIsCompressOpen] = useState(false);
   // Dialogs are fetched the first time they open and then stay mounted so their close animation still plays.
   const aiConnectionOpen = useEditorWorkspaceStore((s) => s.aiConnectionOpen);
@@ -180,6 +191,114 @@ export const Toolbar: React.FC = () => {
     }
   }, [hasTimelineContent, isDesktop, project, exportProject.settings, showSavePicker, beginExport, runAudioExport, markComplete, track, runExport, finishExportSoon, failExport]);
 
+  const releaseScribeExportMedia = useCallback(async () => {
+    const cache = scribeExportMediaCache.current;
+    if (!cache) return;
+    scribeExportMediaCache.current = null;
+    const cachedIds = new Set(cache.files.keys());
+    useProjectStore.setState((current) => ({
+      project: {
+        ...current.project,
+        mediaLibrary: {
+          ...current.project.mediaLibrary,
+          items: current.project.mediaLibrary.items.map((item) => cachedIds.has(item.id)
+            ? { ...item, blob: null, fileHandle: null }
+            : item),
+        },
+      },
+    }));
+    await cache.cleanup();
+  }, []);
+
+  const runScribeQuickExport = useCallback(async (maxHeight: 480 | 720 | 1080) => {
+    if (!hasTimelineContent || useUIStore.getState().exportState.isExporting) return;
+    const source = exportProject.settings;
+    const scale = Math.min(1, maxHeight / source.height);
+    const even = (value: number) => Math.max(2, Math.floor(value / 2) * 2);
+    const settings: QuickVideoExportSettings = {
+      width: even(source.width * scale), height: even(source.height * scale),
+      frameRate: source.frameRate, format: "mp4", codec: "h264",
+      bitrate: maxHeight === 480 ? 2500 : maxHeight === 720 ? 5500 : 12000,
+      quality: maxHeight === 480 ? 72 : maxHeight === 720 ? 82 : 90,
+    };
+    try {
+      const writable = await showSavePicker(exportFilename(project.name, "mp4"), "mp4", { delivery: isDesktop ? "file" : "download" });
+      beginExport(writable);
+      await runExport(settings, "mp4", writable);
+      finishExportSoon();
+      setScribeExportOpen(false);
+    } catch (error) {
+      setScribeExportError(error instanceof Error ? error.message : String(error));
+      failExport(error);
+    } finally {
+      await releaseScribeExportMedia();
+      setScribeMediaPreparation(null);
+    }
+  }, [hasTimelineContent, exportProject.settings, project.name, showSavePicker, isDesktop, beginExport, runExport, finishExportSoon, failExport, releaseScribeExportMedia]);
+
+  const handleScribeQuickExport = useCallback(async (maxHeight: 480 | 720 | 1080) => {
+    if (!hasTimelineContent || useUIStore.getState().exportState.isExporting || scribeMediaPreparation || pendingScribeExportHeight !== null) return;
+    setScribeExportError("");
+    const usedMediaIds = new Set(exportProject.timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.mediaId)));
+    const usedMedia = exportProject.mediaLibrary.items.filter((item) => usedMediaIds.has(item.id));
+    const toCache = usedMedia.filter((item) => !item.blob && item.originalUrl);
+    const unavailable = usedMedia.filter((item) => !item.blob && !item.originalUrl);
+    if (unavailable.length) {
+      setScribeExportError(`Média indisponible : ${unavailable.map((item) => item.name).slice(0, 3).join(", ")}.`);
+      return;
+    }
+    if (!toCache.length) { void runScribeQuickExport(maxHeight); return; }
+    if (scribeExportMediaCache.current) {
+      setScribeExportError("Un transfert média est déjà en cours.");
+      return;
+    }
+
+    const totalBytes = toCache.reduce((sum, item) => sum + (item.metadata.fileSize || 0), 0);
+    setScribeMediaPreparation({ percent: 0, currentName: toCache[0].name, currentBytes: 0, totalBytes });
+    try {
+      const cache = await cacheScribeMediaForExport(toCache.map((item) => ({
+        id: item.id,
+        name: item.name,
+        url: item.originalUrl!,
+        size: item.metadata.fileSize,
+      })), (progress) => {
+        setScribeMediaPreparation({
+          percent: progress.totalBytes > 0 ? Math.min(100, Math.floor(progress.doneBytes / progress.totalBytes * 100)) : 0,
+          currentName: progress.currentName,
+          currentBytes: progress.currentBytes,
+          totalBytes: progress.totalBytes,
+        });
+      });
+      scribeExportMediaCache.current = cache;
+      useProjectStore.setState((current) => ({
+        project: {
+          ...current.project,
+          mediaLibrary: {
+            ...current.project.mediaLibrary,
+            items: current.project.mediaLibrary.items.map((item) => cache.files.has(item.id)
+              ? { ...item, blob: cache.files.get(item.id)!, fileHandle: null, isPlaceholder: false }
+              : item),
+          },
+        },
+      }));
+      setPendingScribeExportHeight(maxHeight);
+    } catch (error) {
+      setScribeExportError(error instanceof Error ? error.message : String(error));
+      setScribeMediaPreparation(null);
+    }
+  }, [hasTimelineContent, scribeMediaPreparation, pendingScribeExportHeight, exportProject.timeline.tracks, exportProject.mediaLibrary.items, runScribeQuickExport]);
+
+  useEffect(() => {
+    if (pendingScribeExportHeight === null || !scribeExportMediaCache.current) return;
+    const ready = [...scribeExportMediaCache.current.files].every(([id, file]) =>
+      project.mediaLibrary.items.some((item) => item.id === id && item.blob === file),
+    );
+    if (!ready) return;
+    const height = pendingScribeExportHeight;
+    setPendingScribeExportHeight(null);
+    void runScribeQuickExport(height);
+  }, [pendingScribeExportHeight, project, runScribeQuickExport]);
+
   const handleCustomExport = useCallback(
     async (settings: VideoExportSettings, delivery: ExportDeliveryMode = window.openreel?.platform === "desktop" ? "file" : "download") => {
       closeModal();
@@ -290,7 +409,7 @@ export const Toolbar: React.FC = () => {
   );
 
   return (
-    <header className={`${phone ? "mobile-editor-header" : "workspace-topbar flex items-center border-b border-border"} shrink-0 z-30 relative ${isDesktop ? `workspace-native-${nativePlatform}` : ""}`} style={isDesktop ? { WebkitAppRegion: "drag" } as React.CSSProperties : undefined}>
+    <header data-scribe-student={SCRIBE_STUDENT_MODE ? "true" : undefined} className={`${phone ? "mobile-editor-header" : "workspace-topbar flex items-center border-b border-border"} shrink-0 z-30 relative ${isDesktop ? `workspace-native-${nativePlatform}` : ""}`} style={isDesktop ? { WebkitAppRegion: "drag" } as React.CSSProperties : undefined}>
       {aiConnectionLatched && (
         <Suspense fallback={null}>
           <AIConnectionDialog />
@@ -304,10 +423,10 @@ export const Toolbar: React.FC = () => {
         exportControl={isDesktop ? <span className="mobile-native-export"><DesktopExportButton compact /></span> : <EditorExportControl
           state={exportState} disabled={false} compact onOpen={openExportDialog} onCancel={handleCancelExport} onDismissError={resetError} />}
         menu={<EditorMenuBar onExport={openExportDialog} onQuickExport={handleQuickExport} onCompress={() => setIsCompressOpen(true)}/>}
-      /> : <><ProjectSwitcher trigger={<ShadcnButton variant="ghost" className="workspace-brand p-0 h-auto" aria-label={t("Project menu")}>
+      /> : <>{SCRIBE_STUDENT_MODE ? <div className="workspace-brand workspace-brand-scribe"><img src={`${import.meta.env.BASE_URL}icons/editor-reel.svg`} alt="" />Scribe vidéo</div> : <ProjectSwitcher trigger={<ShadcnButton variant="ghost" className="workspace-brand p-0 h-auto" aria-label={t("Project menu")}>
         <img src={`${import.meta.env.BASE_URL}icons/editor-reel.svg`} alt="" />OpenReel
-      </ShadcnButton>} />
-      <EditorMenuBar onExport={openExportDialog} onQuickExport={handleQuickExport} onCompress={() => setIsCompressOpen(true)} />
+      </ShadcnButton>} />}
+      {!SCRIBE_STUDENT_MODE && <EditorMenuBar onExport={openExportDialog} onQuickExport={handleQuickExport} onCompress={() => setIsCompressOpen(true)} />}
       <div className="workspace-project">
         <Input aria-label={t("Project name")} value={projectNameDraft} onChange={(e) => setProjectNameDraft(e.target.value)}
           onBlur={commitProjectName}
@@ -316,20 +435,26 @@ export const Toolbar: React.FC = () => {
         <WorkspaceSaveStatus />
       </div>
       <div className="workspace-actions">
-        <div role="group" aria-label={t("Editing mode")} className="workspace-mode">
+        {!SCRIBE_STUDENT_MODE && <div role="group" aria-label={t("Editing mode")} className="workspace-mode">
           <ShadcnButton variant="ghost" aria-pressed={!aiMode} onClick={() => useUIStore.getState().setPanelVisible("agentChat", false)}>{t("Manual")}</ShadcnButton>
           <ShadcnButton variant="ghost" aria-pressed={aiMode} onClick={() => { const c = useAIConnectionStore.getState(); if (!c.model.trim() || (!c.apiKey && c.provider !== "compatible")) useEditorWorkspaceStore.getState().setAIConnectionOpen(true); else useUIStore.getState().setPanelVisible("agentChat", true); }}><EditorHeaderIcon kind="ai" /> {t("AI assist")}</ShadcnButton>
-        </div>
+        </div>}
         <div className="workspace-history">
           <ShadcnButton variant="ghost" size="icon" aria-label={t("Undo")} onClick={() => void useProjectStore.getState().undo()}><EditorHeaderIcon kind="undo" /></ShadcnButton>
           <ShadcnButton variant="ghost" size="icon" aria-label={t("Redo")} onClick={() => void useProjectStore.getState().redo()}><EditorHeaderIcon kind="redo" /></ShadcnButton>
         </div>
-        <ExportQueueButton className="workspace-queue h-7 w-7 text-fg-2" />
-        <CollaboratorAvatars compact />
-        <ShadcnButton variant="ghost" className="workspace-collab" data-testid="collab-button" data-connection={collabConnection} aria-label={t("Collaborate")} title={t("Edit this project with other people")} onClick={openCollabDialog}>
+        {!SCRIBE_STUDENT_MODE && <ExportQueueButton className="workspace-queue h-7 w-7 text-fg-2" />}
+        {!SCRIBE_STUDENT_MODE && <CollaboratorAvatars compact />}
+        {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="ghost" className="workspace-collab" data-testid="collab-button" data-connection={collabConnection} aria-label={t("Collaborate")} title={t("Edit this project with other people")} onClick={openCollabDialog}>
           {collabConnection === "off" ? t("Collaborate") : collabConnection === "live" ? t("Live") : collabConnection === "offline" ? t("Offline") : t("Joining…")}
-        </ShadcnButton>
-        <ShadcnButton variant="secondary" className="workspace-share" title={t("Back up or package this project")} aria-label={t("Project backup")} onClick={() => setIsShareOpen(true)}>{t("Backup")}</ShadcnButton>
+        </ShadcnButton>}
+        {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-share" title={t("Back up or package this project")} aria-label={t("Project backup")} onClick={() => setIsShareOpen(true)}>{t("Backup")}</ShadcnButton>}
+        {SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-record" onClick={() => useUIStore.getState().openModal("recorder")}>{t("Enregistrer écran")}</ShadcnButton>}
+        {/* Simple / Avancé façon Clipchamp : les titres animés et les fonctions avancées n'apparaissent qu'en mode Avancé. */}
+        <div role="group" aria-label={t("Editing mode")} className="workspace-mode">
+          <ShadcnButton variant="ghost" aria-pressed={!advancedMode} onClick={() => setAdvancedMode(false)}>{t("Simple")}</ShadcnButton>
+          <ShadcnButton variant="ghost" aria-pressed={advancedMode} onClick={() => setAdvancedMode(true)}>{t("Advanced")}</ShadcnButton>
+        </div>
         {/* Export */}
         {isDesktop ? <DesktopExportButton /> : <EditorExportControl
           state={exportState} disabled={false} onOpen={openExportDialog}
@@ -363,6 +488,43 @@ export const Toolbar: React.FC = () => {
         markedRange={loopEnd > loopStart && exportProject === project ? { startTime: loopStart, endTime: loopEnd } : null}
       />
       </Suspense>
+
+      {SCRIBE_STUDENT_MODE && scribeExportOpen && (
+        <div className="scribe-video-export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !scribeMediaPreparation && pendingScribeExportHeight === null) setScribeExportOpen(false); }}>
+          <section className="scribe-video-export-dialog" role="dialog" aria-modal="true" aria-labelledby="scribe-video-export-title">
+            <div className="scribe-video-export-heading">
+              <span className="scribe-video-export-kicker">SCRIBE · MONTAGE</span>
+              <h2 id="scribe-video-export-title">Exporter la vidéo</h2>
+              <p>Choisis une qualité MP4. L’export respecte le format de ton projet.</p>
+            </div>
+            <div className="scribe-video-export-options">
+              {([
+                [480, "480p", "Brouillon léger", "Rapide à partager"],
+                [720, "720p", "HD", "Bon équilibre qualité / poids"],
+                [1080, "1080p", "Full HD", "Meilleure qualité"],
+              ] as const).map(([height, title, detail, note]) => (
+                <ShadcnButton key={height} variant="outline" disabled={!hasTimelineContent || exportState.isExporting || !!scribeMediaPreparation || pendingScribeExportHeight !== null}
+                  className="scribe-video-export-option" onClick={() => { void handleScribeQuickExport(height); }}>
+                  <strong>{title}</strong><span>{detail}</span><small>{note}</small>
+                </ShadcnButton>
+              ))}
+            </div>
+            {scribeMediaPreparation && <div className="scribe-video-export-preparation" role="status">
+              <div><span>Préparation locale · {scribeMediaPreparation.percent}%</span><strong>{scribeMediaPreparation.currentName}</strong></div>
+              <div className="scribe-video-export-progress-track"><i style={{ width: `${scribeMediaPreparation.percent}%` }} /></div>
+              <small>{Math.round(scribeMediaPreparation.currentBytes / 1024 / 1024)} Mio reçus pour ce média · {Math.round(scribeMediaPreparation.totalBytes / 1024 / 1024)} Mio au total. Le transfert reste sur ce poste.</small>
+            </div>}
+            {pendingScribeExportHeight !== null && <p className="scribe-video-export-progress" role="status">Préparation de la timeline pour l’export…</p>}
+            {exportState.isExporting && <p className="scribe-video-export-progress" role="status">Export MP4 vers le dossier Scribe · {Math.round(exportState.progress)} %</p>}
+            {scribeExportError && <p className="scribe-video-export-error" role="alert">{scribeExportError}</p>}
+            {!hasTimelineContent && <p className="scribe-video-export-progress">Ajoute d’abord un média ou un titre sur la timeline.</p>}
+            <div className="scribe-video-export-footer">
+              <ShadcnButton variant="ghost" disabled={!!scribeMediaPreparation || pendingScribeExportHeight !== null} onClick={() => setScribeExportOpen(false)}>Fermer</ShadcnButton>
+              <ShadcnButton variant="ghost" disabled={!!scribeMediaPreparation || pendingScribeExportHeight !== null} onClick={() => { setScribeExportOpen(false); useUIStore.getState().openModal("export"); }}>Options avancées</ShadcnButton>
+            </div>
+          </section>
+        </div>
+      )}
 
       <ExportQueuePanel />
 
