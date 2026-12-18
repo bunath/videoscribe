@@ -47,7 +47,7 @@ import { PreviewProxyBadge, PreviewProxyControls } from "./PreviewProxyControls"
 import { ProxyIngestPanel, ProxyStateBadge } from "./ProxyIngestPanel";
 import { desktopIngestAvailable, relinkFromFolder } from "../../services/desktop-ingest";
 import { stockCreditText } from "../../services/stock-footage";
-import { openInSourceMonitor } from "../../services/source-monitor-commands";
+import { useMediaCheckStore } from "../../stores/media-check-store";
 import { useProjectPanelStore } from "../../stores/project-panel-store";
 import { useProjectPanelData } from "./project-panel/useProjectPanelData";
 import { MediaListView } from "./project-panel/MediaListView";
@@ -285,7 +285,7 @@ const MediaThumbnail: React.FC<{
   onReplace: () => void;
   onDragStart: (e: React.DragEvent) => void;
   onAddToTimeline: () => void;
-  /** Double-click / Enter: load the item in the Source monitor. */
+  /** Double-click / Enter: preview the item big in the Program monitor. */
   onOpenInSource: () => void;
   onKieAI?: () => void;
   onRetryKieAI?: () => void;
@@ -638,7 +638,7 @@ const MediaThumbnail: React.FC<{
             <DropdownMenuItem onSelect={onReplace}><RefreshCw size={14} />{t("Replace asset")}</DropdownMenuItem>
           ) : (
             <>
-              <DropdownMenuItem onSelect={onOpenInSource}><Plus size={14} />{t("Open in Source monitor")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onOpenInSource}><Plus size={14} />{t("Preview media")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={onAddToTimeline}><Plus size={14} />{t("Add to timeline")}</DropdownMenuItem>
               {item.type === "image" && onKieAI && (
                 <DropdownMenuItem onSelect={onKieAI}><Sparkles size={14} />{t("Create with KieAI")}</DropdownMenuItem>
@@ -1176,6 +1176,15 @@ export const AssetsPanel: React.FC = () => {
     await addMediaToTimeline(itemToAdd);
   }, [aspectRatioDialogData, addMediaToTimeline]);
 
+  // Double-click / Enter: show the item big in the Program preview so it
+  // can be checked before adding it to the timeline. This is a temporary
+  // "media check", not the Source monitor: a single click only selects the
+  // item (the preview stays on the timeline), and any playhead move or
+  // playback start returns the preview to the timeline.
+  const handlePreviewMedia = useCallback((id: string) => {
+    useMediaCheckStore.getState().open(id);
+  }, []);
+
   const handleAddToTimeline = useCallback(
     async (item: MediaItem) => {
       const { project: currentProject } = useProjectStore.getState();
@@ -1270,7 +1279,7 @@ export const AssetsPanel: React.FC = () => {
   const rowCallbacks = {
     select: handleSelectItem, remove: handleDeleteItem, replace: handleReplaceAsset,
     dragStart: handleItemDragStart, addToTimeline: handleAddToTimeline,
-    openInSource: openInSourceMonitor, kieAI: handleOpenKieAI, retryKieAI: handleRetryKieAI,
+    openInSource: handlePreviewMedia, kieAI: handleOpenKieAI, retryKieAI: handleRetryKieAI,
   };
   const rowCallbacksRef = useRef(rowCallbacks);
   const filteredItemsRef = useRef(filteredItems);
@@ -1364,7 +1373,7 @@ export const AssetsPanel: React.FC = () => {
                   <MediaListView
                     data={panelData}
                     onSelectItem={(item, event, ordered) => handleSelectItem(item.id, event, ordered)}
-                    onOpenInSource={(item) => openInSourceMonitor(item.id)}
+                    onOpenInSource={(item) => handlePreviewMedia(item.id)}
                     onAddToTimeline={(item) => handleAddToTimeline(item)}
                     onDelete={(item) => handleDeleteItem(item.id)}
                     onDragStart={(event, item) => handleItemDragStart(event, item)}
@@ -1381,7 +1390,7 @@ export const AssetsPanel: React.FC = () => {
                 renderItem={(item) => (
                   <MediaItemContextMenu
                     item={item}
-                    onOpenInSource={() => openInSourceMonitor(item.id)}
+                    onOpenInSource={() => handlePreviewMedia(item.id)}
                     onAddToTimeline={() => handleAddToTimeline(item)}
                     onDelete={() => handleDeleteItem(item.id)}
                   >
