@@ -575,12 +575,17 @@ export function useKeyboardShortcuts() {
       ["tools.clearAllMarkers", () => { void clearAllMarkers(); }],
     ];
     const unsubscribes = handlers.map(([action, handler]) => keyboardShortcuts.registerHandler(action, handler));
+    // L'aide intégrée peut aussi s'ouvrir depuis un panneau (ex. le lien
+    // « En savoir plus » de l'astuce du panneau droit).
+    const openShortcuts = () => setShowShortcutsOverlay(true);
+    window.addEventListener("openreel:show-shortcuts", openShortcuts);
     if (new URLSearchParams(window.location.search).get("embedded") === "true" || import.meta.env.VITE_SCRIBE_EMBEDDED === "1") keyboardShortcuts.applyPreset("scribe-student");
     keyboardShortcuts.startListening();
     return () => {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", releaseK);
       document.removeEventListener("visibilitychange", releaseK);
+      window.removeEventListener("openreel:show-shortcuts", openShortcuts);
       cancelDynamicTrim();
       unsubscribes.forEach((unsubscribe) => unsubscribe());
       keyboardShortcuts.stopListening();

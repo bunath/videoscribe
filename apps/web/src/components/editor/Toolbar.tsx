@@ -14,7 +14,7 @@ import { cacheScribeMediaForExport, type ScribeExportMediaCache } from "../../se
 import { WorkspaceSaveStatus } from "./WorkspaceSaveStatus";
 import { EditorMenuBar } from "./EditorMenuBar";
 import React, { lazy, Suspense, useCallback, useState, useEffect, useMemo, useRef } from "react";
-import { X, ChevronDown, Share2 } from "@/icons/lucide-compat";
+import { X, ChevronDown, Share2, Pencil } from "@/icons/lucide-compat";
 import { useProjectStore } from "../../stores/project-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useTimelineStore } from "../../stores/timeline-store";
@@ -29,7 +29,6 @@ import { getUseExportPreviews } from "../../services/export-queue/export-queue-a
 import { deriveSourceExportMatch } from "../../services/export-source-match";
 import { useExportRunner, extForFormat, exportFilename, type ExportDeliveryMode } from "../../services/export-runner";
 import { HistoryPanel } from "./inspector/HistoryPanel";
-import { ProjectSwitcher } from "./ProjectSwitcher";
 import { CollaboratorAvatars } from "./CollaboratorAvatars";
 import { connectionOf, useCollabStore } from "../../services/collab/collab-store";
 import { useSettingsStore } from "../../stores/settings-store";
@@ -131,6 +130,7 @@ export const Toolbar: React.FC = () => {
 
   // Local editable project name (committed onBlur / Enter)
   const [projectNameDraft, setProjectNameDraft] = useState(project.name);
+  const projectNameInputRef = useRef<HTMLInputElement>(null);
   const cancelProjectNameCommit = useRef(false);
   useEffect(() => {
     setProjectNameDraft(project.name);
@@ -441,33 +441,29 @@ export const Toolbar: React.FC = () => {
         exportControl={isDesktop ? <span className="mobile-native-export"><DesktopExportButton compact /></span> : <EditorExportControl
           state={exportState} disabled={false} compact onOpen={openExportDialog} onCancel={handleCancelExport} onDismissError={resetError} />}
         menu={<EditorMenuBar onExport={openExportDialog} onQuickExport={handleQuickExport} onCompress={() => setIsCompressOpen(true)}/>}
-      /> : <>{SCRIBE_STUDENT_MODE ? <div className="workspace-brand workspace-brand-scribe"><img src={`${import.meta.env.BASE_URL}icons/editor-reel.svg`} alt="" />Scribe vidéo</div> : <ProjectSwitcher trigger={<ShadcnButton variant="ghost" className="workspace-brand p-0 h-auto" aria-label={t("Project menu")}>
-        <img src={`${import.meta.env.BASE_URL}icons/editor-reel.svg`} alt="" />OpenReel
-      </ShadcnButton>} />}
-      {!SCRIBE_STUDENT_MODE && <EditorMenuBar onExport={openExportDialog} onQuickExport={handleQuickExport} onCompress={() => setIsCompressOpen(true)} />}
+      /> : <>{/* Façon Clipchamp : pas de logo dans la barre du haut, juste le
+          nom du projet (avec crayon pour renommer et nuage de sauvegarde),
+          puis Taille / Partager / Exporter. */}
       <div className="workspace-project">
-        <Input aria-label={t("Project name")} value={projectNameDraft} onChange={(e) => setProjectNameDraft(e.target.value)}
+        <Input ref={projectNameInputRef} aria-label={t("Project name")} value={projectNameDraft} onChange={(e) => setProjectNameDraft(e.target.value)}
           onBlur={commitProjectName}
           onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { cancelProjectNameCommit.current = true; setProjectNameDraft(project.name); e.currentTarget.blur(); } }} />
-        <span className="workspace-project-meta">{project.settings.width}×{project.settings.height} · {project.settings.frameRate} fps</span>
-        <WorkspaceSaveStatus />
+        <ShadcnButton variant="ghost" size="icon-sm" type="button" aria-label={t("Rename project")} title={t("Rename project")} onClick={() => { projectNameInputRef.current?.focus(); projectNameInputRef.current?.select(); }}><Pencil size={14} aria-hidden /></ShadcnButton>
+        <WorkspaceSaveStatus compact />
       </div>
       <div className="workspace-actions">
         {!SCRIBE_STUDENT_MODE && <div role="group" aria-label={t("Editing mode")} className="workspace-mode">
           <ShadcnButton variant="ghost" aria-pressed={!aiMode} onClick={() => useUIStore.getState().setPanelVisible("agentChat", false)}>{t("Manual")}</ShadcnButton>
           <ShadcnButton variant="ghost" aria-pressed={aiMode} onClick={() => { const c = useAIConnectionStore.getState(); if (!c.model.trim() || (!c.apiKey && c.provider !== "compatible")) useEditorWorkspaceStore.getState().setAIConnectionOpen(true); else useUIStore.getState().setPanelVisible("agentChat", true); }}><EditorHeaderIcon kind="ai" /> {t("AI assist")}</ShadcnButton>
         </div>}
-        <div className="workspace-history">
-          <ShadcnButton variant="ghost" size="icon" aria-label={t("Undo")} onClick={() => void useProjectStore.getState().undo()}><EditorHeaderIcon kind="undo" /></ShadcnButton>
-          <ShadcnButton variant="ghost" size="icon" aria-label={t("Redo")} onClick={() => void useProjectStore.getState().redo()}><EditorHeaderIcon kind="redo" /></ShadcnButton>
-        </div>
+        {/* Annuler/rétablir façon Clipchamp : dans l'en-tête de la timeline,
+            pas dans la barre du haut. */}
         {!SCRIBE_STUDENT_MODE && <ExportQueueButton className="workspace-queue h-7 w-7 text-fg-2" />}
         {!SCRIBE_STUDENT_MODE && <CollaboratorAvatars compact />}
         {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="ghost" className="workspace-collab" data-testid="collab-button" data-connection={collabConnection} aria-label={t("Collaborate")} title={t("Edit this project with other people")} onClick={openCollabDialog}>
           {collabConnection === "off" ? t("Collaborate") : collabConnection === "live" ? t("Live") : collabConnection === "offline" ? t("Offline") : t("Joining…")}
         </ShadcnButton>}
         {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-share bg-bg-1 border-border rounded-lg" title={t("Back up or package this project")} aria-label={t("Project backup")} onClick={() => setIsShareOpen(true)}>{t("Backup")}</ShadcnButton>}
-        {SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-record bg-bg-1 border-border rounded-lg" onClick={() => useUIStore.getState().openModal("recorder")}>{t("Enregistrer écran")}</ShadcnButton>}
         {/* Taille façon Clipchamp : choix du format du projet (16:9 par défaut). */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
