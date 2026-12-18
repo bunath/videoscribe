@@ -111,9 +111,9 @@ export function GraphicsClipContextMenu({
   const getClipTypeIcon = () => {
     switch (clipType) {
       case "text":
-        return <Type size={14} className="text-amber-400" aria-hidden />;
+        return <Type size={14} className="text-accent" aria-hidden />;
       default:
-        return <Shapes size={14} className="text-green-400" aria-hidden />;
+        return <Shapes size={14} className="text-accent" aria-hidden />;
     }
   };
 

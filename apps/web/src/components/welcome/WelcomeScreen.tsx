@@ -36,7 +36,7 @@ const MobileProjectHome = lazy(() =>
 const LoadingView = () => {
   const t = useT();
   return (
-    <div role="status" className="p-6 text-center text-text-secondary">
+    <div role="status" className="p-6 text-center text-fg-2">
       {t("Loading…")}
     </div>
   );
@@ -206,27 +206,27 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
   // recent projects list. No templates, no AI creation, no easy edits, no
   // cloud storage indicator.
   return (
-    <div className="fixed inset-0 z-50 bg-background overflow-hidden">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(34,197,94,0.05),transparent_60%)]" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,rgba(34,197,94,0.03),transparent_50%)]" />
+    <div className="fixed inset-0 z-50 bg-bg overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_7%,transparent),transparent_60%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,color-mix(in_srgb,var(--accent)_4%,transparent),transparent_50%)]" />
 
       <div data-testid="welcome-scroller" className="relative h-full overflow-y-auto">
         <div className="flex min-h-full flex-col items-center px-6 py-4">
           <div className="my-auto w-full max-w-5xl">
             <div className="flex flex-col items-center text-center mb-10">
               <div className="flex items-center gap-3 mb-6">
-                <div className="text-primary w-12 h-12">
+                <div className="text-accent w-12 h-12">
                   <OpenReelLogo className="w-full h-full" />
                 </div>
-                <span className="font-semibold text-xl text-text-primary tracking-tight">
+                <span className="font-semibold text-xl text-fg tracking-tight">
                   Open Reel Video
                 </span>
               </div>
 
-              <span className="font-bold text-text-primary tracking-tight text-4xl sm:text-5xl mb-3">
+              <span className="font-bold text-fg tracking-tight text-4xl sm:text-5xl mb-3">
                 {t("From idea to export.")}
               </span>
-              <span className="font-normal text-text-secondary text-xl mb-8">
+              <span className="font-normal text-fg-2 text-xl mb-8">
                 {isDesktop ? t("On your desktop.") : t("In your browser.")}
               </span>
 
@@ -236,9 +236,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ initialTab }) => {
                 aria-label={t("Create a video")}
                 disabled={creating}
                 className={cn(
-                  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold text-white",
-                  "bg-violet-600 hover:bg-violet-500 shadow-lg shadow-violet-600/25",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400",
+                  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold text-accent-fg",
+                  "bg-accent hover:bg-accent-strong shadow-lg shadow-accent/25",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   "disabled:cursor-not-allowed disabled:opacity-50",
                   "h-14 px-8 text-base",
                 )}

@@ -228,49 +228,49 @@ export const getTrackInfo = (track: Track, index: number): TrackInfo => {
       return {
         label: `V${index + 1}`,
         icon: Film,
-        color: "bg-primary",
-        textColor: "text-primary",
-        bgLight: "bg-primary/20",
+        color: "bg-clip-video",
+        textColor: "text-clip-video",
+        bgLight: "bg-clip-video/20",
       };
     case "audio":
       return {
         label: `A${index + 1}`,
         icon: Volume2,
-        color: "bg-blue-500",
-        textColor: "text-blue-400",
-        bgLight: "bg-blue-500/20",
+        color: "bg-clip-audio",
+        textColor: "text-clip-audio",
+        bgLight: "bg-clip-audio/20",
       };
     case "image":
       return {
         label: `I${index + 1}`,
         icon: Image,
-        color: "bg-primary",
-        textColor: "text-primary",
-        bgLight: "bg-primary/20",
+        color: "bg-clip-text",
+        textColor: "text-clip-text",
+        bgLight: "bg-clip-text/20",
       };
     case "text":
       return {
         label: `T${index + 1}`,
         icon: Type,
-        color: "bg-amber-500",
-        textColor: "text-amber-400",
-        bgLight: "bg-amber-500/20",
+        color: "bg-clip-text",
+        textColor: "text-clip-text",
+        bgLight: "bg-clip-text/20",
       };
     case "graphics":
       return {
         label: `G${index + 1}`,
         icon: Shapes,
-        color: "bg-green-500",
-        textColor: "text-green-400",
-        bgLight: "bg-green-500/20",
+        color: "bg-accent",
+        textColor: "text-accent",
+        bgLight: "bg-accent-soft",
       };
     default:
       return {
         label: `?${index + 1}`,
         icon: Layers,
-        color: "bg-gray-500",
-        textColor: "text-gray-400",
-        bgLight: "bg-gray-500/20",
+        color: "bg-fg-muted",
+        textColor: "text-fg-muted",
+        bgLight: "bg-fg-muted/10",
       };
   }
 };
