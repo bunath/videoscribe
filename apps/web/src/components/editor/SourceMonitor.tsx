@@ -62,7 +62,7 @@ function SourceHistory({ current }: { current: MediaItem | undefined }) {
           data-testid="source-history"
           aria-label={t("Recent source clips")}
           title={t("Recent clips")}
-          className="flex max-w-[260px] items-center gap-1 rounded px-1.5 py-0.5 hover:bg-[#26282d]"
+          className="flex max-w-[260px] items-center gap-1 rounded px-1.5 py-0.5 hover:bg-hover"
         >
           <span className="truncate">{current ? current.name : t("No clip loaded")}</span>
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
@@ -422,7 +422,7 @@ export function SourceMonitor() {
             onMouseDown={noFocusSteal}
             disabled={!mediaIsVr}
             onClick={() => setVrViewOn(!vrViewOn)}
-            className={vrViewOn && mediaIsVr ? "bg-[#26282d] text-fg" : "text-fg-3"}
+            className={vrViewOn && mediaIsVr ? "bg-selected text-fg" : "text-fg-3"}
           >
             {t("VR view")}
           </Button>
@@ -435,7 +435,7 @@ export function SourceMonitor() {
             title={t("Transcript: select words to set In/Out, then Insert or Overwrite. Search every transcribed clip.")}
             onMouseDown={noFocusSteal}
             onClick={() => useSourceMonitorStore.getState().setTranscriptOpen(!transcriptOpen)}
-            className={transcriptOpen ? "bg-[#26282d] text-fg" : "text-fg-3"}
+            className={transcriptOpen ? "bg-selected text-fg" : "text-fg-3"}
           >
             {t("Transcript")}
           </Button>
@@ -620,7 +620,7 @@ export function SourceMonitor() {
                   title={t("Restrict trims on clips of the new subclip to its In/Out")}
                   onMouseDown={noFocusSteal}
                   onClick={() => setRestrictSubclip((value) => !value)}
-                  className={restrictSubclip ? "bg-[#26282d] text-fg" : "text-fg-3"}
+                  className={restrictSubclip ? "bg-selected text-fg" : "text-fg-3"}
                 >
                   {t("Restrict")}
                 </Button>
@@ -666,7 +666,7 @@ export function SourceMonitor() {
               onMouseDown={noFocusSteal}
               disabled={!media}
               onClick={() => useSourceMonitorStore.getState().setReplaceKeepsAttributes(!replaceKeeps)}
-              className={replaceKeeps ? "bg-[#26282d] text-fg" : "text-fg-3"}
+              className={replaceKeeps ? "bg-selected text-fg" : "text-fg-3"}
             >
               {t("Keep FX")}
             </Button>
