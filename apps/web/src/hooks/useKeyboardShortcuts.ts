@@ -18,6 +18,8 @@ import { insertTimelineOverlay } from "../stores/project/insert-timeline-overlay
 import { editGraphicSelection, selectionHasGraphics } from "../services/graphic-commands";
 import {
   deleteTimelineItem,
+  getClipchampSplitIds,
+  getSplitRightPart,
   getTimelineItemKind,
   getTimelineItemRanges,
   getSplittableTimelineItemIds,
@@ -215,12 +217,23 @@ export function useKeyboardShortcuts() {
         currentUI.selectMultiple(currentUI.selectedItems.filter((item) => !removed.has(item.id)));
       });
     };
+    // Touche S façon Clipchamp : avec une sélection, seuls les éléments
+    // sélectionnés qui croisent la tête de lecture sont coupés ; sans
+    // sélection, tous les éléments qui la croisent sont coupés, sur toutes
+    // les pistes. Après la coupe, la 2e partie (à droite) est sélectionnée.
     const splitAtPlayhead = () => {
       const time = useTimelineStore.getState().playheadPosition;
-      const ids = getSplittableTimelineItemIds(useProjectStore.getState().project, editableIds(), time);
+      const project = useProjectStore.getState().project;
+      const ids = getClipchampSplitIds(project, editableIds(), time);
       if (!ids.length) return;
       void runEdit("Split clips", async () => {
-        for (const id of ids) await splitTimelineItem(useProjectStore.getState(), id, time);
+        const store = useProjectStore.getState();
+        for (const id of ids) await splitTimelineItem(store, id, time);
+        const after = useProjectStore.getState().project;
+        const rightParts = ids
+          .map((id) => getSplitRightPart(after, id, time))
+          .filter((part): part is NonNullable<typeof part> => part !== null);
+        if (rightParts.length) useUIStore.getState().selectMultiple(rightParts);
       });
     };
     // Q / W: Premiere "Ripple Trim Previous/Next Edit to Playhead". Selected
@@ -562,6 +575,7 @@ export function useKeyboardShortcuts() {
       ["tools.clearAllMarkers", () => { void clearAllMarkers(); }],
     ];
     const unsubscribes = handlers.map(([action, handler]) => keyboardShortcuts.registerHandler(action, handler));
+    if (new URLSearchParams(window.location.search).get("embedded") === "true" || import.meta.env.VITE_SCRIBE_EMBEDDED === "1") keyboardShortcuts.applyPreset("scribe-student");
     keyboardShortcuts.startListening();
     return () => {
       window.removeEventListener("keyup", onKeyUp);
