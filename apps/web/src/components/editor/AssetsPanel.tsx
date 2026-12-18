@@ -1329,7 +1329,12 @@ export const AssetsPanel: React.FC = () => {
                 <ShadcnButton type="button" variant="ghost" size="icon" aria-label={t("List view")} aria-pressed={panelView === "list"} title={t("List view")} onClick={() => useProjectPanelStore.getState().setView("list")}><List size={14} aria-hidden /></ShadcnButton>
               </div>
             </div>
-            <ProjectPanelBar data={panelData} selectionCount={mediaSelectionCount} />
+            {/* Façon Clipchamp : pas de barre « Projet » / dossiers en vue racine.
+                Elle ne s'affiche que dans un sous-dossier ou un dossier intelligent,
+                pour pouvoir revenir en arrière. */}
+            {(panelData.path.length > 0 || panelData.activeSmartBin) && (
+              <ProjectPanelBar data={panelData} selectionCount={mediaSelectionCount} />
+            )}
             <ProxyIngestPanel />
             {missingAssetsCount > 0 && (
               <div className="flex min-w-0 items-center gap-1 px-[10px] pb-1.5" data-testid="missing-assets-bar">
