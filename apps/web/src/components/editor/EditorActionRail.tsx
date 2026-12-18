@@ -57,10 +57,12 @@ export function EditorActionRail() {
           size="icon"
           aria-label={t(label)}
           aria-pressed={active}
-          className={`workspace-rail-button ${active ? "is-active" : ""}`}
+          className={`workspace-rail-button ${active ? "is-active bg-accent-soft text-accent" : "hover:bg-hover"}`}
+          style={{ width: 60, height: "auto", minHeight: 54, padding: "6px 2px", display: "flex", flexDirection: "column", gap: 3 }}
           onClick={onClick}
         >
           {icon}
+          <span className="text-[9px] font-normal leading-[1.15] text-center">{t(label)}</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent side="right">{t(label)}</TooltipContent>
@@ -72,6 +74,7 @@ export function EditorActionRail() {
         data-tour="toolbar"
         aria-label={t("Editor tools")}
         className="workspace-rail"
+        style={{ width: 72 }}
       >
         <div className="workspace-rail-scroll" data-testid="workspace-rail-scroll">
         {tools.map(([value, label, Icon]) =>

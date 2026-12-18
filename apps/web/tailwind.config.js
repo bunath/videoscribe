@@ -16,7 +16,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // ── v2 editor tokens (cinematic, emerald)
+        // ── v2 editor tokens (light, violet / Clipchamp)
         //   color-mix preserves alpha modifiers for raw CSS color tokens.
         bg: {
           DEFAULT: token("bg"),
@@ -45,7 +45,7 @@ export default {
           fg: token("accent-fg"),
           // shadcn primitives (Select/DropdownMenu/ContextMenu/Button) hover
           // with `bg-accent text-accent-foreground`; without this mapping the
-          // text color resolved to nothing and disappeared on the emerald
+          // text color resolved to nothing and disappeared on the violet
           // hover background. Maps to the on-accent text token.
           foreground: token("accent-fg"),
           glow: token("accent-glow"),

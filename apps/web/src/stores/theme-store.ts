@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+// Façon Clipchamp : thème clair uniquement. Le thème sombre OpenReel a été
+// retiré : un ancien réglage "dark" ou "auto" persisté en localStorage ne
+// doit plus jamais remettre l'éditeur en sombre. L'interface garde la même
+// forme (mode / setMode / toggleTheme) pour ne rien casser côté réglages,
+// mais tout choix est ramené au clair.
 type ThemeMode = "light" | "dark" | "auto";
 
 interface ThemeState {
@@ -10,63 +15,38 @@ interface ThemeState {
   toggleTheme: () => void;
 }
 
-const getSystemTheme = (): "light" | "dark" => {
-  if (typeof window === "undefined") return "dark";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-};
-
-const calculateIsDark = (mode: ThemeMode): boolean => {
-  if (mode === "auto") {
-    return getSystemTheme() === "dark";
-  }
-  return mode === "dark";
+const applyLightTheme = (): void => {
+  if (typeof window === "undefined") return;
+  document.documentElement.classList.remove("dark");
+  document.documentElement.dataset.theme = "light";
 };
 
 export const useThemeStore = create<ThemeState>()(
   persist(
-    (set, get) => ({
-      mode: "dark",
-      isDark: true,
+    (set) => ({
+      mode: "light",
+      isDark: false,
 
-      setMode: (mode: ThemeMode) => {
-        const isDark = calculateIsDark(mode);
-        set({ mode, isDark });
-
-        if (isDark) {
-          document.documentElement.classList.add("dark");
-          document.documentElement.dataset.theme = "dark";
-        } else {
-          document.documentElement.classList.remove("dark");
-          document.documentElement.dataset.theme = "light";
-        }
+      setMode: () => {
+        set({ mode: "light", isDark: false });
+        applyLightTheme();
       },
 
       toggleTheme: () => {
-        const currentMode = get().mode;
-        const nextMode: ThemeMode =
-          currentMode === "light"
-            ? "dark"
-            : currentMode === "dark"
-              ? "auto"
-              : "light";
-        get().setMode(nextMode);
+        set({ mode: "light", isDark: false });
+        applyLightTheme();
       },
     }),
     {
       name: "openreel-theme",
       onRehydrateStorage: () => (state) => {
         if (state) {
-          const isDark = calculateIsDark(state.mode);
-          state.isDark = isDark;
-          if (isDark) {
-            document.documentElement.classList.add("dark");
-            document.documentElement.dataset.theme = "dark";
-          } else {
-            document.documentElement.classList.remove("dark");
-            document.documentElement.dataset.theme = "light";
-          }
+          // Écrase l'ancienne valeur persistée ("dark" / "auto") : l'état en
+          // mémoire est forcé au clair, puis ré-écrit tel quel en storage.
+          state.mode = "light";
+          state.isDark = false;
+          applyLightTheme();
+          useThemeStore.setState({ mode: "light", isDark: false });
         }
       },
     },
@@ -74,21 +54,5 @@ export const useThemeStore = create<ThemeState>()(
 );
 
 if (typeof window !== "undefined") {
-  const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-  mediaQuery.addEventListener("change", (e) => {
-    const state = useThemeStore.getState();
-    if (state.mode === "auto") {
-      const isDark = e.matches;
-      useThemeStore.setState({ isDark });
-
-      if (isDark) {
-        document.documentElement.classList.add("dark");
-        document.documentElement.dataset.theme = "dark";
-      } else {
-        document.documentElement.classList.remove("dark");
-        document.documentElement.dataset.theme = "light";
-      }
-    }
-  });
+  applyLightTheme();
 }

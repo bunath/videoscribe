@@ -1,12 +1,5 @@
 import "../../test/install-local-storage-mock";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useProjectStore } from "../../stores/project-store";
 import { EmptyProjectStart } from "./EmptyProjectStart";
@@ -18,99 +11,79 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  useOnboardingStore.setState({ formatChosenProjectId: undefined });
 });
 
-describe("empty project format workflow", () => {
-  it("offers four exclusive radios and commits a changed format with one exact Undo", async () => {
+describe("empty project start (Clipchamp: no format gate)", () => {
+  it("renders nothing: the editor opens directly without choosing a format", () => {
     render(<EmptyProjectStart />);
     expect(
-      screen.getByRole("radiogroup", { name: "Project format" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("radio")).toHaveLength(4);
-    fireEvent.click(screen.getByRole("radio", { name: /^9:16/ }));
-    expect(screen.getByRole("radio", { name: /^9:16/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /^16:9/ })).not.toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("heading", { name: "Start your project" }),
-      ).toBeNull(),
+      screen.queryByRole("heading", { name: "Start your project" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("radiogroup", { name: "Project format" }),
+    ).toBeNull();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(
+      screen.queryByRole("button", { name: "Create project" }),
+    ).toBeNull();
+  });
+
+  it("keeps the default 16:9 format and performs no settings update", () => {
+    const updateSettings = vi.spyOn(
+      useProjectStore.getState(),
+      "updateSettings",
     );
-    expect(useProjectStore.getState().project.settings).toMatchObject({
-      width: 1080,
-      height: 1920,
-      frameRate: 30,
-    });
-    expect(useProjectStore.getState().actionHistory.getUndoStackSize()).toBe(1);
-    await act(async () => {
-      await useProjectStore.getState().undo();
-    });
+    render(<EmptyProjectStart />);
     expect(useProjectStore.getState().project.settings).toMatchObject({
       width: 1920,
       height: 1080,
       frameRate: 30,
     });
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().actionHistory.getUndoStackSize()).toBe(0);
   });
 
-  it("does not dismiss a replacement project when an earlier real format update completes", async () => {
+  it("renders nothing even when no format was ever chosen for this project", () => {
+    expect(
+      useOnboardingStore.getState().formatChosenProjectId,
+    ).toBeUndefined();
     render(<EmptyProjectStart />);
-    fireEvent.click(screen.getByRole("radio", { name: /^9:16/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    expect(
+      screen.queryByRole("heading", { name: "Start your project" }),
+    ).toBeNull();
+  });
+
+  it("renders nothing when another project's format was chosen", () => {
+    useOnboardingStore.getState().markFormatChosen("some-other-project");
+    render(<EmptyProjectStart />);
+    expect(
+      screen.queryByRole("heading", { name: "Start your project" }),
+    ).toBeNull();
+  });
+
+  it("renders nothing when the welcome screen already chose this project's format", () => {
+    act(() => {
+      useOnboardingStore
+        .getState()
+        .markFormatChosen(useProjectStore.getState().project.id);
+    });
+    render(<EmptyProjectStart />);
+    expect(
+      screen.queryByRole("heading", { name: "Start your project" }),
+    ).toBeNull();
+  });
+
+  it("renders nothing for a replacement project either", () => {
+    render(<EmptyProjectStart />);
     act(() =>
       useProjectStore
         .getState()
         .createNewProject("Replacement", { width: 1080, height: 1080 }),
     );
-    await act(async () => {
-      await Promise.resolve();
-    });
     expect(
-      screen.getByRole("heading", { name: "Start your project" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^1:1/ })).toBeChecked();
+      screen.queryByRole("heading", { name: "Start your project" }),
+    ).toBeNull();
     expect(useProjectStore.getState().project.name).toBe("Replacement");
-  });
-
-  it("keeps a failed format change available for retry", async () => {
-    vi.spyOn(
-      useProjectStore.getState(),
-      "updateSettings",
-    ).mockResolvedValueOnce({
-      success: false,
-      error: { code: "INVALID_PARAMS", message: "Please try again" },
-    });
-    render(<EmptyProjectStart />);
-    fireEvent.click(screen.getByRole("radio", { name: /^9:16/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("Please try again"),
-    );
-    expect(
-      screen.getByRole("button", { name: "Create project" }),
-    ).not.toBeDisabled();
-    expect(useProjectStore.getState().project.settings).toMatchObject({
-      width: 1920,
-      height: 1080,
-    });
-  });
-
-});
-
-describe("onboarding format dedupe", () => {
-  afterEach(() => useOnboardingStore.setState({ formatChosenProjectId: undefined }));
-
-  it("shows the picker until the welcome screen or a wizard chose this project's format", () => {
-    render(<EmptyProjectStart />);
-    expect(screen.getByRole("heading", { name: "Start your project" })).toBeInTheDocument();
-    act(() => {
-      useOnboardingStore.getState().markFormatChosen(useProjectStore.getState().project.id);
-    });
-    expect(screen.queryByRole("heading", { name: "Start your project" })).toBeNull();
-  });
-
-  it("still shows the picker for a different project than the one chosen", () => {
-    useOnboardingStore.getState().markFormatChosen("some-other-project");
-    render(<EmptyProjectStart />);
-    expect(screen.getByRole("heading", { name: "Start your project" })).toBeInTheDocument();
   });
 });

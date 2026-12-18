@@ -102,8 +102,8 @@ export const AdjustmentLayerTimelineItem: React.FC<AdjustmentLayerTimelineItemPr
       aria-label={t("{name}, adjustment layer", { name: layer.name })}
       className={`absolute top-1 z-20 flex h-5 min-w-[12px] items-center overflow-hidden rounded border text-[9px] font-semibold shadow-sm ${
         layer.enabled
-          ? "border-violet-300/70 bg-violet-500/85 text-white"
-          : "border-violet-400/30 bg-violet-500/30 text-violet-100/60"
+          ? "border-accent/70 bg-accent/85 text-accent-fg"
+          : "border-accent/30 bg-accent/30 text-accent-fg/60"
       } ${gesture === "move" ? "cursor-grabbing" : "cursor-grab"}`}
       style={{
         left: layer.startTime * pixelsPerSecond,
@@ -118,7 +118,7 @@ export const AdjustmentLayerTimelineItem: React.FC<AdjustmentLayerTimelineItemPr
         onPointerDown={(event) => touchGesture.start(event, (e) => startGesture(e, "left"))}
         type="button"
         aria-label={t("Trim start of {name}", { name: layer.name })}
-        className="h-full w-1.5 shrink-0 rounded-none p-0 cursor-ew-resize bg-white/20 hover:bg-white/50"
+        className="h-full w-1.5 shrink-0 rounded-none p-0 cursor-ew-resize bg-accent-fg/20 hover:bg-accent-fg/50"
         onMouseDown={(event) => startGesture(event, "left")}
       />
       <Layers size={10} className="ml-1 shrink-0" aria-hidden />
@@ -128,7 +128,7 @@ export const AdjustmentLayerTimelineItem: React.FC<AdjustmentLayerTimelineItemPr
         onPointerDown={(event) => touchGesture.start(event, (e) => startGesture(e, "right"))}
         type="button"
         aria-label={t("Trim end of {name}", { name: layer.name })}
-        className="ml-auto h-full w-1.5 shrink-0 rounded-none p-0 cursor-ew-resize bg-white/20 hover:bg-white/50"
+        className="ml-auto h-full w-1.5 shrink-0 rounded-none p-0 cursor-ew-resize bg-accent-fg/20 hover:bg-accent-fg/50"
         onMouseDown={(event) => startGesture(event, "right")}
       />
     </div>

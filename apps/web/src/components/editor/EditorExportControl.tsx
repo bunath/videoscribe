@@ -23,7 +23,7 @@ export function EditorExportControl({ state, disabled, compact = false, style, o
         : disabled ? "Add media or text to the timeline to export" : "Choose export settings";
   return <Button
     type="button"
-    className={compact ? "mobile-editor-export" : "workspace-export"}
+    className={compact ? "mobile-editor-export bg-accent text-accent-fg rounded-lg" : "workspace-export bg-accent text-accent-fg rounded-lg"}
     data-editor-export-control=""
     data-export-state={status}
     style={style}
