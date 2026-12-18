@@ -455,10 +455,10 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         data-audio-divider={audioDivider ? "true" : undefined}
         {...toolGesture}
         style={{ height: phone ? phoneTrackLayout(track, phoneTrackScale).lane : trackHeight }}
-        className={`border-b border-border/50 relative transition-colors ${
+        className={`border-b border-border relative transition-colors ${
           isDragOver
-            ? "bg-primary/10 border-primary/30"
-            : "bg-background-secondary/20"
+            ? "bg-accent-soft border-accent/30"
+            : "bg-track-bg"
         }`}
         onMouseDown={(e) => { gapDownXRef.current = e.target === e.currentTarget ? e.clientX : null; }}
         onClick={handleLaneClick}
@@ -472,7 +472,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             <div
               data-gap-selected={track.id}
               aria-label={t("Selected gap")}
-              className="absolute top-0 bottom-0 z-10 pointer-events-none border-x border-amber-400 bg-amber-400/20"
+              className="absolute top-0 bottom-0 z-10 pointer-events-none border-x border-accent bg-accent-soft"
               style={{ left: start * pixelsPerSecond, width: (end - start) * pixelsPerSecond }}
             />
           );
@@ -584,8 +584,8 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             />
           ))}
         {isDragOver && (
-          <div className="absolute inset-0 border-2 border-dashed border-primary/50 rounded pointer-events-none flex items-center justify-center">
-            <span className="text-xs text-primary bg-background/80 px-2 py-1 rounded">
+          <div className="absolute inset-0 border-2 border-dashed border-accent/50 rounded pointer-events-none flex items-center justify-center">
+            <span className="text-xs text-accent bg-bg-1/80 px-2 py-1 rounded">
               {dropHint}
             </span>
           </div>
@@ -593,8 +593,8 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       </div>
       <div
         data-timeline-height-resize
-        className={`absolute bottom-0 left-0 right-0 h-1 cursor-row-resize hover:bg-primary/50 transition-colors z-10 ${
-          isResizing ? "bg-primary" : ""
+        className={`absolute bottom-0 left-0 right-0 h-1 cursor-row-resize hover:bg-accent/50 transition-colors z-10 ${
+          isResizing ? "bg-accent" : ""
         }`}
         onMouseDown={handleResizeStart}
       />

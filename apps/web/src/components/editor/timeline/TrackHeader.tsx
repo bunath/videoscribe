@@ -24,7 +24,6 @@ import { useEditorWorkspaceStore } from "../../../stores/editor-workspace-store"
 import { useSourceMonitorStore } from "../../../stores/source-monitor-store";
 import { useCompactEditor } from "../../../hooks/useCompactEditor";
 import { getTrackInfo } from "./utils";
-import { getTrackBadge } from "./track-badge";
 import { translateNow } from "@openreel/i18n/translate";
 
 interface TrackHeaderProps {
@@ -76,7 +75,7 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
   // edit to another track's clip does not re-render every header (the whole project used to be
   // subscribed, so each edit rebuilt N headers and their Radix menus).
   const {
-    outputBus, badge, isVisual, isAudio, hasSoloedAudioTrack, hasGaps, groupCandidateKey,
+    outputBus, isVisual, isAudio, hasSoloedAudioTrack, hasGaps, groupCandidateKey,
   } = useProjectStore(useShallow((state) => {
     const project = state.project;
     const tracks = project.timeline.tracks;
@@ -89,7 +88,6 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
     return {
       // Audio Track Mixer routing: a track playing into a bus shows where its signal goes.
       outputBus: track.output ? project.timeline.audioBuses?.find((bus) => bus.id === track.output) : undefined,
-      badge: getTrackBadge(tracks, track.id),
       isVisual: track.type !== "audio" || trackHasVisualItems(project, track.id),
       isAudio: audio,
       hasSoloedAudioTrack: tracks.some((candidate) => candidate.solo && trackHasAudioItems(project, candidate.id)),
@@ -132,8 +130,8 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
   const disabledChannels = useEditorWorkspaceStore((state) => state.disabledChannels);
   const setChannelPatch = useEditorWorkspaceStore((state) => state.setChannelPatch);
   const setChannelEnabled = useEditorWorkspaceStore((state) => state.setChannelEnabled);
-  // Premiere track targeting (the V1/A1 toggles): Extract, Lift, Add Edit, Paste
-  // and Match Frame act on the targeted tracks.
+  // Track targeting: Extract, Lift, Add Edit, Paste and Match Frame act on
+  // the targeted tracks.
   const isTargeted = useEditorWorkspaceStore((state) => state.targetedTrackIds.includes(track.id));
   const toggleTrackTargeted = useEditorWorkspaceStore((state) => state.toggleTrackTargeted);
   const showGainLine = useTimelineStore((state) => state.gainLineTracks[track.id] === true);
@@ -151,6 +149,10 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
   const sendCount = track.sends?.length ?? 0;
 
   const trackInfo = getTrackInfo(track, index);
+  // Façon Clipchamp : pas de badge « V1 / A1 » — une icône de type de piste
+  // (Film, Volume2, Type…). Le bouton garde son rôle (cibler la piste) et
+  // ses aria-labels, seuls les tests d'accessibilité s'en servent.
+  const TrackTypeIcon = trackInfo.icon;
   const effectivelyMuted =
     isAudio && (track.muted || (hasSoloedAudioTrack && !track.solo));
 
@@ -262,9 +264,9 @@ export const TrackHeader: React.FC<TrackHeaderProps> = React.memo(function Track
                 e.stopPropagation();
                 toggleTrackTargeted(track.id);
               }}
-            >{badge}</button>
+            >{<TrackTypeIcon size={13} aria-hidden />}</button>
           ) : (
-            <span className="workspace-track-badge">{badge}</span>
+            <span className="workspace-track-badge">{<TrackTypeIcon size={13} aria-hidden />}</span>
           )}
           <div className="workspace-track-label min-w-0 flex-1">
             {isRenaming ? (
