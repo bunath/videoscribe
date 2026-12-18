@@ -171,6 +171,8 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
   const [isInvalidDrop, setIsInvalidDrop] = useState(false);
   const [isTrimming, setIsTrimming] = useState(false);
   const [trimEdge, setTrimEdge] = useState<"left" | "right" | null>(null);
+  // Temps affiché dans l'infobulle pendant un rognage (façon Clipchamp).
+  const [trimTime, setTrimTime] = useState<number | null>(null);
   // "left:roll" / "right:ripple" when this clip owns a selected edit point (or is
   // the neighbour across the selected cut); "" otherwise. A string keeps the
   // selector from re-rendering every clip on unrelated selection changes.
@@ -919,6 +921,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
         const maxStartTime =
           trimStartRef.current.startTime + trimStartRef.current.duration - 0.1;
         const clampedStartTime = Math.min(newStartTime, maxStartTime);
+        setTrimTime(clampedStartTime);
         trimCommitRef.current = Promise.resolve(onTrimClip(clip.id, "left", clampedStartTime));
       } else {
         const newEndTime =
@@ -927,6 +930,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
           deltaTime;
         const minEndTime = trimStartRef.current.startTime + 0.1;
         const clampedEndTime = Math.max(newEndTime, minEndTime);
+        setTrimTime(clampedEndTime);
         trimCommitRef.current = Promise.resolve(onTrimClip(clip.id, "right", clampedEndTime));
       }
     };
@@ -942,6 +946,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
       await closeTrimGroup();
       setIsTrimming(false);
       setTrimEdge(null);
+      setTrimTime(null);
       document.body.style.cursor = "";
     };
 
@@ -950,6 +955,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
     return () => {
       stopListening();
       void closeTrimGroup();
+      setTrimTime(null);
       document.body.style.cursor = "";
     };
   }, [isTrimming, trimEdge, clip.id, pixelsPerSecond, onTrimClip, touchGesture.pointerId]);
@@ -1334,6 +1340,11 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
             )}
           </div>
         </>
+      )}
+      {isTrimming && trimTime !== null && (
+        <div className="absolute -top-7 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded bg-black/85 px-2 py-0.5 text-[11px] font-medium text-white pointer-events-none" role="status">
+          {trimTime.toFixed(2)}s
+        </div>
       )}
 
         </div>
