@@ -531,7 +531,6 @@ export function useKeyboardShortcuts() {
       ["timeline.trackSelectBackwardTool", () => useEditorWorkspaceStore.getState().setTimelineTool("trackSelectBackward")],
       ["timeline.handTool", () => useEditorWorkspaceStore.getState().setTimelineTool("hand")],
       ["timeline.zoomTool", () => useEditorWorkspaceStore.getState().setTimelineTool("zoom")],
-      ["timeline.toggleSnap", () => useUIStore.getState().toggleSnap()],
       ["timeline.zoomIn", () => useTimelineStore.getState().zoomIn()],
       ["timeline.zoomOut", () => useTimelineStore.getState().zoomOut()],
       ["timeline.fitTimeline", () => useTimelineStore.getState().zoomToFit(timelineEnd() || 60)],
