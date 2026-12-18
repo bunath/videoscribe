@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Project } from "../types";
-import { resolveTimelinePlacement } from "./timeline-placement";
+import type { Project, Track } from "../types";
+import { createTimelinePlacementPlanner, resolveTimelinePlacement } from "./timeline-placement";
 
 function projectWithTracks(
   tracks: Array<{
     id: string;
+    type?: Track["type"];
     locked?: boolean;
     clips?: Array<{ id: string; startTime: number; duration: number }>;
   }>,
@@ -27,7 +28,7 @@ function projectWithTracks(
       tracks: tracks.map((track) => ({
         id: track.id,
         name: track.id,
-        type: "video",
+        type: track.type ?? "video",
         mode: "standard",
         locked: track.locked ?? false,
         hidden: false,
@@ -99,8 +100,125 @@ describe("resolveTimelinePlacement", () => {
       ok: true,
       trackId: "new-track",
       startTime: 2,
-      createdTrack: { id: "new-track", position: 1 },
+      createdTrack: { id: "new-track", position: 1, trackType: "video" },
     });
+  });
+
+  it("refuses a video or an image on an audio track, even when the interval is free", () => {
+    const project = projectWithTracks([{ id: "audio", type: "audio" }]);
+    for (const mediaType of ["video", "image"] as const) {
+      expect(
+        resolveTimelinePlacement(project, {
+          targetTrackId: "audio",
+          startTime: 0,
+          duration: 2,
+          policy: "stack-above",
+          mediaType,
+        }),
+      ).toEqual({ ok: false, reason: "incompatible-track" });
+    }
+  });
+
+  it("accepts audio on an audio track and audio on a video track", () => {
+    const audioProject = projectWithTracks([{ id: "audio", type: "audio" }]);
+    expect(
+      resolveTimelinePlacement(audioProject, {
+        targetTrackId: "audio",
+        startTime: 0,
+        duration: 2,
+        policy: "stack-above",
+        mediaType: "audio",
+      }),
+    ).toEqual({ ok: true, trackId: "audio", startTime: 0 });
+    const videoProject = projectWithTracks([{ id: "video", type: "video" }]);
+    expect(
+      resolveTimelinePlacement(videoProject, {
+        targetTrackId: "video",
+        startTime: 0,
+        duration: 2,
+        policy: "stack-above",
+        mediaType: "audio",
+      }),
+    ).toEqual({ ok: true, trackId: "video", startTime: 0 });
+  });
+
+  it("stack-above skips audio tracks for visual media and creates a video track", () => {
+    const project = projectWithTracks([
+      { id: "audio-above", type: "audio" },
+      {
+        id: "target",
+        type: "video",
+        clips: [{ id: "existing", startTime: 1, duration: 4 }],
+      },
+    ]);
+    expect(
+      resolveTimelinePlacement(project, {
+        targetTrackId: "target",
+        startTime: 2,
+        duration: 2,
+        policy: "stack-above",
+        mediaType: "video",
+        newTrackId: "new-video",
+      }),
+    ).toEqual({
+      ok: true,
+      trackId: "new-video",
+      startTime: 2,
+      createdTrack: { id: "new-video", position: 1, trackType: "video" },
+    });
+  });
+
+  it("stack-above creates an audio track for audio media when no row has room", () => {
+    const project = projectWithTracks([
+      {
+        id: "above",
+        type: "audio",
+        clips: [{ id: "above-clip", startTime: 1, duration: 4 }],
+      },
+      {
+        id: "target",
+        type: "audio",
+        clips: [{ id: "target-clip", startTime: 1, duration: 4 }],
+      },
+    ]);
+    expect(
+      resolveTimelinePlacement(project, {
+        targetTrackId: "target",
+        startTime: 2,
+        duration: 2,
+        policy: "stack-above",
+        mediaType: "audio",
+        newTrackId: "new-audio",
+      }),
+    ).toEqual({
+      ok: true,
+      trackId: "new-audio",
+      startTime: 2,
+      createdTrack: { id: "new-audio", position: 1, trackType: "audio" },
+    });
+  });
+
+  it("keeps the type rule in the multi-item planner", () => {
+    const project = projectWithTracks([{ id: "audio", type: "audio" }]);
+    const planner = createTimelinePlacementPlanner(project);
+    expect(
+      planner.place({
+        targetTrackId: "audio",
+        startTime: 0,
+        duration: 2,
+        policy: "stack-above",
+        mediaType: "video",
+      }),
+    ).toEqual({ ok: false, reason: "incompatible-track" });
+    expect(
+      planner.place({
+        targetTrackId: "audio",
+        startTime: 0,
+        duration: 2,
+        policy: "stack-above",
+        mediaType: "audio",
+      }),
+    ).toEqual({ ok: true, trackId: "audio", startTime: 0 });
   });
 
   it("overlap policy keeps an occupied destination track and still refuses a locked one", () => {

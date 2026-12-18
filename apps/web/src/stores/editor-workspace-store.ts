@@ -82,13 +82,6 @@ export const useEditorWorkspaceStore = create<{
   setAudioSource: (source: string) => void;
   textSource: string;
   setTextSource: (source: string) => void;
-  /**
-   * Mode Avancé façon Clipchamp : en mode Simple (défaut), seuls les
-   * titres fixes sont proposés ; les titres animés (ex. « Machine à
-   * écrire ») n'apparaissent qu'en mode Avancé.
-   */
-  advancedMode: boolean;
-  setAdvancedMode: (enabled: boolean) => void;
   /** Default length of a J-cut / L-cut made from the context menu, in frames. */
   splitEditFrames: number;
   setSplitEditFrames: (frames: number) => void;
@@ -172,8 +165,6 @@ export const useEditorWorkspaceStore = create<{
   setAudioSource: (audioSource) => set({ audioSource }),
   textSource: "text",
   setTextSource: (textSource) => set({ textSource }),
-  advancedMode: false,
-  setAdvancedMode: (advancedMode) => set({ advancedMode }),
   splitEditFrames: 12,
   setSplitEditFrames: (frames) =>
     set({ splitEditFrames: Math.max(1, Math.min(300, Math.round(frames) || 12)) }),
