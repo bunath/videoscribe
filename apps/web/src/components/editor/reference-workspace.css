@@ -1349,42 +1349,86 @@
 .workspace-topbar[class*="workspace-native"] input {
   -webkit-app-region: no-drag;
 }
-.workspace-timeline-toolbar {
-  display: flex;
+/* Timeline façon Clipchamp (v6, vrai clone) : une seule rangée fine —
+   ciseaux à gauche, transport centré (précédent, annuler, rétablir,
+   lecture/pause, temps en minutes:secondes). */
+.workspace-timeline-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 2px;
-  height: 40px;
-  min-height: 40px;
+  height: 36px;
+  min-height: 36px;
   padding: 0 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
-.workspace-timeline-toolbar > button {
+.workspace-timeline-header-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.workspace-timeline-header-side:last-child {
+  justify-content: flex-end;
+}
+.workspace-timeline-header > button,
+.workspace-timeline-transport > button {
   color: var(--fg-3);
   width: 28px;
   height: 28px;
   padding: 6px;
   border-radius: 6px;
 }
-.workspace-timeline-toolbar > button.text-accent {
+.workspace-timeline-header > button.text-accent,
+.workspace-timeline-transport > button.text-accent {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.workspace-toolbar-divider {
-  display: block;
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  margin: 0 5px;
+.workspace-timeline-transport {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.workspace-timeline-summary {
-  margin-left: auto;
-  font:
-    11px ui-monospace,
-    monospace;
+.workspace-timeline-time {
+  margin-left: 8px;
+  font: 11px ui-monospace, monospace;
   color: var(--fg-muted);
   white-space: nowrap;
 }
+/* Pied de timeline : « + » discret à gauche, zoom en bas à droite. */
+.workspace-timeline-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+.workspace-timeline-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.workspace-timeline-zoom-controls > button {
+  color: var(--fg-3);
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 6px;
+}
+/* Poignée de déplacement de piste : invisible tant que le couloir n'est
+   pas survolé, pour ne pas gêner les clips tout au bord. */
+.workspace-track-drag-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.workspace-timeline-lane:hover .workspace-track-drag-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .editor-shell:not(.editor-compact) [data-timeline-clip] { --timeline-clip-inset: 1px; }
 .editor-shell:not(.editor-compact) [data-timeline-clip][aria-pressed="true"]:not([data-timeline-interacting="true"]):not([data-applying-effect="true"]) {
   box-shadow: 0 0 0 2px var(--accent), 0 0 0 3px var(--tl-bg);
@@ -1439,52 +1483,6 @@
 .workspace-output-meters > div > span { color: var(--fg-muted); font: 9px/12px ui-monospace, monospace; }
 .workspace-output-meter { flex: 1; height: auto; min-height: 0; width: 8px; border-radius: 2px; background: var(--bg-3); }
 .workspace-output-meter > div { transform: none !important; transition: none; clip-path: inset(calc(100% - var(--output-level)) 0 0 0); background: linear-gradient(to top, #2bd49a 0%, #2bd49a 76%, #e7be57 76%, #e7be57 94%, #ef6a67 94%, #ef6a67 100%); }
-.workspace-timeline-zoom {
-  width: 120px;
-  margin: 0 10px 0 18px;
-  flex-shrink: 1;
-  min-width: 48px;
-}
-@media (max-width: 1100px) {
-  /* The track / clip count gives its room to the zoom slider so neither runs off the panel. */
-  .workspace-timeline-summary {
-    display: none;
-  }
-  .workspace-timeline-toolbar > .workspace-timeline-zoom {
-    margin-left: auto;
-  }
-}
-.workspace-timeline-zoom > span:first-child {
-  height: 4px;
-  background: var(--border);
-}
-.workspace-timeline-zoom > span:first-child > span {
-  background: var(--fg-muted);
-}
-.workspace-timeline-zoom [role="slider"] {
-  width: 12px;
-  height: 12px;
-  background: var(--fg);
-  border: none;
-}
-.workspace-timeline-advanced-zoom { width: 150px; height: 20px; }
-.workspace-timeline-advanced-zoom > span:first-child { height: 4px; background: var(--bg-2); }
-.workspace-timeline-advanced-zoom > span:first-child > span { background: var(--accent); }
-.workspace-timeline-advanced-zoom [role="slider"] { width: 12px; height: 12px; background: var(--accent); }
-.workspace-timeline-advanced {
-  max-width: 90vw;
-  max-height: 400px;
-  overflow: auto;
-  padding: 8px;
-}
-.workspace-timeline-advanced > div {
-  flex-wrap: wrap;
-  gap: 12px;
-  height: auto;
-  background: transparent;
-  border: 0;
-  padding: 0;
-}
 .workspace-timeline-empty {
   position: absolute;
   inset: 18px 6px 27px 16px;
@@ -1522,58 +1520,6 @@
   height: 26px;
   stroke-width: 1.6;
   margin-bottom: 0;
-}
-.workspace-track-header {
-  letter-spacing: normal;
-  padding: 0 8px;
-  gap: 6px;
-}
-.workspace-track-name {
-  font: 400 11.5px Inter, system-ui, sans-serif;
-  color: var(--fg-2);
-}
-.workspace-track-header > div:last-child {
-  gap: 8px;
-}
-.workspace-track-header svg {
-  width: 11px;
-  height: 11px;
-}
-.workspace-track-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  background: var(--hover);
-  color: var(--fg-2);
-  padding: 3px;
-}
-.workspace-track-badge svg {
-  width: 13px;
-  height: 13px;
-}
-.workspace-track-header[data-active="true"] {
-  background: var(--bg-2);
-}
-button.workspace-track-badge {
-  border: 0;
-  cursor: pointer;
-}
-button.workspace-track-badge:hover {
-  color: var(--fg);
-}
-/* Filled = the track is targeted (Extract/Lift/Add Edit/Paste act on it);
-   the outline only marks the selected track's header. */
-.workspace-track-header[data-active="true"] .workspace-track-badge {
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--fg);
-}
-.workspace-track-badge[data-track-targeted="true"] {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-.workspace-track-header[data-active="true"] .workspace-track-badge[data-track-targeted="true"] {
-  color: var(--accent-fg);
 }
 .workspace-time-ruler {
   font-family: ui-monospace, monospace;
@@ -3377,14 +3323,6 @@ button.workspace-track-badge:hover {
     width: 30px;
     min-height: 36px;
   }
-  .workspace-timeline-toolbar {
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: thin;
-  }
-  .workspace-timeline-toolbar > * {
-    flex-shrink: 0;
-  }
   .workspace-ai-connect {
     padding: 16px 16px 0;
   }
@@ -4299,10 +4237,6 @@ button.workspace-track-badge:hover {
   opacity: 0;
   pointer-events: none;
 }
-.workspace-timeline-toolbar > button[aria-haspopup="menu"] {
-  width: auto;
-  padding: 0 7px;
-}
 .workspace-catalog-description {
   display: none !important;
 }
@@ -4396,21 +4330,6 @@ button.workspace-track-badge:hover {
 
 .workspace-change-dot.undone { background: var(--fg-muted); }
 
-/* Authored editor component: 28px Track trigger, 9px inset, 14px icon. */
-.workspace-timeline-toolbar > button.workspace-timeline-track-trigger {
-  width: auto;
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 7px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--fg-2);
-  gap: 6px;
-}
-.workspace-timeline-toolbar > button.workspace-timeline-track-trigger svg {
-  width: 14px;
-  height: 14px;
-}
 
 .workspace-timeline-tool-ghost {
   position: absolute;
@@ -4434,22 +4353,6 @@ button.workspace-track-badge:hover {
   white-space: nowrap;
 }
 
-/* Measured from the authored Editor shell. The row height includes the audio
-   boundary so existing scroll, drag, resize and persisted density stay aligned. */
-.workspace-track-header { border-bottom-color: var(--border); }
-.editor-shell:not(.editor-compact) .workspace-track-label { min-width: auto; }
-.editor-shell:not(.editor-compact) .workspace-track-name { max-width: 80px; }
-.editor-shell:not(.editor-compact) .workspace-track-header[data-header-audio="true"] .workspace-track-name { max-width: 56px; }
-.workspace-track-controls:not([hidden]) { display: contents; }
-.editor-shell:not(.editor-compact) .workspace-track-controls > button {
-  width: 22px; height: 22px; min-width: 0; flex: 0 1 auto;
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: 0; border-radius: 4px; font: 600 10.5px Inter, sans-serif;
-}
-.editor-shell:not(.editor-compact) .workspace-track-header[data-audio-divider="true"] {
-  border-bottom: 2px solid var(--border-strong); padding-bottom: 1px;
-  box-shadow: inset 0 -1px var(--border);
-}
 .editor-shell:not(.editor-compact) .workspace-timeline-lanes [data-audio-divider="true"] {
   border-bottom: 2px solid var(--border-strong); box-shadow: inset 0 -1px var(--border);
 }
@@ -4621,18 +4524,6 @@ button.workspace-track-badge:hover {
   line-height: 1.5;
 }
 
-/* Timeline : en-tête « Chronologie » */
-.workspace-timeline-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--fg);
-  padding-right: 10px;
-  white-space: nowrap;
-}
-.workspace-timeline-title svg { color: var(--accent); }
 
 /* Panneau droit vide : icône en pointillés + boîte d'astuce */
 .workspace-inspector-empty-icon {
@@ -4677,3 +4568,68 @@ button.workspace-track-badge:hover {
   cursor: pointer;
 }
 .workspace-inspector-tip-link:hover { text-decoration: underline; }
+
+/* ============================================================
+   Polish Clipchamp — transitions & micro-animations discrètes (v6)
+   Objectif : interface familière et fluide pour les élèves, comme
+   Clipchamp. Subtil uniquement : pas d'effet tape-à-l'œil, rien
+   de fonctionnel cassé. Volontairement PAS animé : la tête de
+   lecture (doit rester exacte) et les positions des clips pendant
+   le glisser (left/width/transform ne sont jamais transitionnés).
+   ============================================================ */
+@keyframes scribe-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scribe-panel-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: translateX(0); } }
+
+/* Boutons de l'éditeur : survols doux + léger enfoncement au clic */
+.editor-shell button {
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+.editor-shell button:active { transform: scale(.97); }
+
+/* Rail vertical : transition douce + icône qui grandit légèrement */
+.workspace-rail-button { transition: background-color .15s ease, color .15s ease, transform .12s ease; }
+.workspace-rail-button svg { transition: transform .15s ease; }
+.workspace-rail-button:hover svg { transform: scale(1.08); }
+.workspace-rail-button:active { transform: scale(.94); }
+
+/* Clips de la timeline : l'anneau de sélection (ring = box-shadow)
+   apparaît/disparaît en fondu, le survol s'éclaircit doucement.
+   Pas de transition sur transform/left/width : le glisser reste exact. */
+.editor-shell [data-clip-kind] { transition: box-shadow .15s ease, filter .15s ease, opacity .15s ease; }
+
+/* Panneaux gauche/droite : apparition en fondu + léger glissement */
+.editor-panel { animation: scribe-panel-in .18s ease; }
+
+/* Menus déroulants / popovers Radix et dialogues : fondu à l'ouverture.
+   Opacité seulement : leurs transforms de positionnement (Radix) ne
+   doivent pas être écrasés par une animation scale. */
+[data-radix-menu-content],
+[data-radix-dropdown-menu-content],
+[data-radix-popover-content],
+[role="dialog"] { animation: scribe-fade-in .15s ease; }
+.scribe-video-export-backdrop { animation: scribe-fade-in .15s ease; }
+
+/* Panneau droit vide / boîte d'astuce : fondu quand il apparaît */
+.workspace-inspector-tip,
+.workspace-inspector-empty { animation: scribe-fade-in .18s ease; }
+
+/* Poignées de redimensionnement des panneaux : survol doux */
+.editor-resizer,
+.editor-resizer::after { transition: background-color .15s ease; }
+
+/* Accessibilité : pas d'animation si l'utilisateur les a désactivées */
+@media (prefers-reduced-motion: reduce) {
+  .editor-shell button,
+  .workspace-rail-button,
+  .editor-shell [data-clip-kind],
+  .editor-resizer,
+  .editor-resizer::after { transition: none; }
+  .editor-panel,
+  [data-radix-menu-content],
+  [data-radix-dropdown-menu-content],
+  [data-radix-popover-content],
+  [role="dialog"],
+  .scribe-video-export-backdrop,
+  .workspace-inspector-tip,
+  .workspace-inspector-empty { animation: none; }
+}

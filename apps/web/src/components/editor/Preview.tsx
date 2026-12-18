@@ -6,7 +6,7 @@ import { inputTransformForClip } from "./preview/clip-input-transform";
 import { masksForStabilizedFrame } from "./preview/stabilized-masks";
 import { usePhoneEditor } from "../../hooks/usePhoneEditor";
 import { MobilePreviewTransport } from "./mobile/MobilePreviewTransport";
-import { Button as ShadcnButton, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent } from "@openreel/ui";
+import { Button as ShadcnButton } from "@openreel/ui";
 import { EmptyProjectStart } from "./EmptyProjectStart";
 import { registerPreviewCanvas } from "./scopes/preview-canvas-registry";
 import { notifyPreviewDeviceLoss, registerProgramRenderer } from "./preview/device-loss";
@@ -44,7 +44,6 @@ import {
 } from "@/icons/lucide-compat";
 import { cn } from "@openreel/ui";
 import { useT } from "@openreel/i18n/react";
-import { SequenceColorSpaceMenu } from "./preview/SequenceColorSpaceMenu";
 import { useProjectStore } from "../../stores/project-store";
 import { currentBurnInSource } from "../../utils/burn-in-source";
 import { useEditPointStore } from "../../stores/edit-point-store";
@@ -151,7 +150,6 @@ import {
   computePreviewResolution,
   PREVIEW_MAX_DIMENSION,
   previewQualityScale,
-  PREVIEW_QUALITY_OPTIONS,
 } from "./preview/index";
 import { preloadVrRuntimeForProject } from "@openreel/core/video/vr-runtime-loader";
 import { displayLayoutWidth, normalizeSequencePar, snapshotInDisplaySpace, withDisplaySpace } from "@openreel/core/video/sequence-par";
@@ -160,10 +158,7 @@ import { textSelectionLayout } from "./preview/text-selection-layout";
 import { previewFrameSize as fitPreviewFrame, previewViewportSize } from "./preview/preview-frame-layout";
 import { PreviewTransformControls } from "./preview/PreviewTransformControls";
 import { TextInPlaceEditor } from "./preview/TextInPlaceEditor";
-import { MaskPenButton } from "./preview/MaskPenButton";
-import { ObjectMaskButton } from "./preview/ObjectMaskButton";
 import { ObjectMaskOverlay } from "./preview/ObjectMaskOverlay";
-import { ProxyToggleButton } from "./preview/ProxyToggleButton";
 
 import { useMaskPenStore } from "../../stores/mask-pen-store";
 import { MIN_LAYER_DECODE_ZOOM, canDecodeBelowMonitorSize, playbackSinkSize } from "./preview/playback-sink-size";
@@ -200,7 +195,6 @@ import {
 } from "@openreel/core";
 import {
   ByteBudgetCache,
-  DEFAULT_GRAPHICS_WHITE_NITS,
   getMediaMemoryBudget,
   estimateDecoderBytes,
   getMemoryGovernor,
@@ -372,38 +366,6 @@ const computeFitScale = (
     );
   return { x: drawWidth / canvasWidth, y: drawHeight / canvasHeight };
 };
-
-const GRAPHICS_WHITE_OPTIONS: ReadonlyArray<{ nits: number; label: string }> = [
-  { nits: 100, label: "100 nits" },
-  { nits: 150, label: "150 nits" },
-  { nits: DEFAULT_GRAPHICS_WHITE_NITS, label: "203 nits (BT.2408, default)" },
-  { nits: 300, label: "300 nits" },
-  { nits: 400, label: "400 nits" },
-];
-
-const SEQUENCE_START_TIMECODES: ReadonlyArray<{ label: string; hours: number }> = [
-  { label: "00:00:00:00 (default)", hours: 0 },
-  { label: "01:00:00:00", hours: 1 },
-  { label: "10:00:00:00 (broadcast)", hours: 10 },
-];
-/** Start timecode for a whole number of hours; drop-frame (`;`) at 29.97 / 59.94. Undefined = the default 00:00:00:00. */
-function sequenceStartTimecodeValue(hours: number, frameRate: number): string | undefined {
-  if (hours === 0) return undefined;
-  const drop = Math.abs(frameRate - 29.97) < 0.02 || Math.abs(frameRate - 59.94) < 0.02;
-  return `${String(hours).padStart(2, "0")}:00:00${drop ? ";" : ":"}00`;
-}
-const ASPECT_PRESETS: Array<{
-  label: string;
-  width: number;
-  height: number;
-}> = [
-  { label: "16:9", width: 1920, height: 1080 },
-  { label: "9:16", width: 1080, height: 1920 },
-  { label: "1:1", width: 1080, height: 1080 },
-  { label: "4:5", width: 1080, height: 1350 },
-  { label: "4:3", width: 1440, height: 1080 },
-  { label: "21:9", width: 2560, height: 1080 },
-];
 
 // Draws `source` cover-fit and Gaussian-blurred across the whole canvas — the
 // blurred letterbox backdrop. Called inline with the live decoded base frame
@@ -1121,26 +1083,16 @@ export const Preview: React.FC = () => {
   // replaced (new key) and the Canvas2D renderer is built on the fresh one.
   const [canvasEpoch, setCanvasEpoch] = useState(0);
   const [gpuUnavailable, setGpuUnavailable] = useState(false);
-  const [isMaximized, setIsMaximized] = useState(false);
+  const [isMaximized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [showCompositionGrid, setShowCompositionGrid] = useState(false);
-  const [showSafeMargins, setShowSafeMargins] = useState(false);
+  const [showCompositionGrid] = useState(false);
+  const [showSafeMargins] = useState(false);
   // Immersive video: the sequence's VR Properties dialog and the monitor's VR view toggle (view only, never exported).
   const [vrDialogOpen, setVrDialogOpen] = useState(false);
   const vrViewOn = useVrViewStore((state) => state.enabled);
   const setVrViewOn = useVrViewStore((state) => state.setEnabled);
-  const resetVrView = useVrViewStore((state) => state.reset);
-  const [canvasSnappingEnabled, setCanvasSnappingEnabled] = useState(true);
-
-  const ZOOM_OPTIONS = [
-    { label: "50%", value: 0.5 },
-    { label: "75%", value: 0.75 },
-    { label: "100%", value: 1 },
-    { label: "125%", value: 1.25 },
-    { label: "150%", value: 1.5 },
-    { label: "200%", value: 2 },
-  ];
+  const [canvasSnappingEnabled] = useState(true);
 
   const isDark = useThemeStore((state) => state.isDark);
 
@@ -1597,9 +1549,7 @@ export const Preview: React.FC = () => {
 
   const playbackQuality = useUIStore((state) => state.playbackQuality);
   const hardwareAcceleration = useUIStore((state) => state.hardwareAcceleration);
-  const setPlaybackQuality = useUIStore((state) => state.setPlaybackQuality);
   const scopesVisible = useUIStore((state) => state.scopesVisible);
-  const setScopesVisible = useUIStore((state) => state.setScopesVisible);
   // Expose the program canvas to the scopes panel (plain assignment, no re-render).
   useEffect(() => {
     registerPreviewCanvas(canvasRef.current);
@@ -1681,7 +1631,6 @@ export const Preview: React.FC = () => {
     pause,
     togglePlayback,
     seekTo,
-    seekRelative,
     setPlayheadPosition,
   } = useTimelineStore();
 
@@ -8635,16 +8584,6 @@ export const Preview: React.FC = () => {
     finishCanvasGesture,
   ]);
 
-  const handleSkipBack = useCallback(() => {
-    seekRelative(-5);
-  }, [seekRelative]);
-
-  const handleSkipForward = useCallback(() => {
-    const current = useTimelineStore.getState().playheadPosition;
-    const end = actualEndTime > 0 ? actualEndTime : project.timeline.duration || 0;
-    seekTo(end > 0 ? Math.min(current + 5, end) : current + 5);
-  }, [seekTo, actualEndTime, project.timeline.duration]);
-
   const handleFullscreen = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -8669,11 +8608,6 @@ export const Preview: React.FC = () => {
           console.error("Error exiting fullscreen:", err);
         });
     }
-  }, []);
-
-  const handleMaximize = useCallback(() => {
-    setZoomLevel(1);
-    setIsMaximized((prev) => !prev);
   }, []);
 
   useEffect(() => {
@@ -8762,14 +8696,13 @@ export const Preview: React.FC = () => {
     (project.shapeClips?.length ?? 0) === 0 &&
     (project.timeline.subtitles?.length ?? 0) === 0;
   const phoneFrameRemainder = phone && previewFrameSize.height > videoAreaSize.height && previewFrameSize.height - videoAreaSize.height < 1;
+  // Façon Clipchamp : pas de barre d'outils au-dessus de l'aperçu.
+  // Seuls les badges d'état (gestion couleur, mémoire faible) s'affichent,
+  // sinon l'aperçu reste propre.
   const previewHeader = (<>
-      {/* ── Panel bar header (mockup: 'Player') ───────────────── */}
-      {!isMaximized && !isFullscreen && (
+      {!isMaximized && !isFullscreen && (settings.colorManagement === "aces" || settings.colorManagement === "ocio" || memoryPolicy.pressure !== "normal") && (
         <div className="workspace-preview-header">
           <div className="workspace-preview-options">
-            <MaskPenButton />
-            <ObjectMaskButton />
-            <ProxyToggleButton />
             {settings.colorManagement === "aces" && (
               <span
                 data-testid="aces-badge"
@@ -8800,63 +8733,6 @@ export const Preview: React.FC = () => {
                 {memoryPolicy.pressure === "critical" ? t("Low memory: reduced preview") : t("Memory high: preview ×0.75")}
               </span>
             )}
-            <DropdownMenu><DropdownMenuTrigger asChild><ShadcnButton variant="secondary" aria-label={t("Preview Zoom")} className="workspace-preview-choice"><span>{zoomLevel === 1 ? t("Fit") : `${Math.round(zoomLevel*100)}%`} <span aria-hidden="true">▾</span></span></ShadcnButton></DropdownMenuTrigger><DropdownMenuContent>{ZOOM_OPTIONS.map((opt) => <DropdownMenuItem key={opt.value} onSelect={() => setZoomLevel(opt.value)}>{opt.value === 1 ? t("Fit") : t(opt.label)}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
-            <DropdownMenu><DropdownMenuTrigger asChild><ShadcnButton variant="secondary" aria-label={t("Playback quality")} className="workspace-preview-choice"><span>{playbackQuality === "full" ? t("Full res") : PREVIEW_QUALITY_OPTIONS.find((o) => o.value === playbackQuality)?.label ?? t("Auto")} <span aria-hidden="true">▾</span></span></ShadcnButton></DropdownMenuTrigger><DropdownMenuContent>{PREVIEW_QUALITY_OPTIONS.map((opt) => <DropdownMenuItem key={opt.value} onSelect={() => setPlaybackQuality(opt.value)}>{t(opt.label)}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
-            <DropdownMenu><DropdownMenuTrigger asChild><ShadcnButton variant="ghost" aria-label={t("Preview options")} className="workspace-preview-guides text-accent bg-accent-soft"><PreviewTransportIcon name="guides" size={16} strokeWidth={1.8} /></ShadcnButton></DropdownMenuTrigger><DropdownMenuContent align="end">
-              <DropdownMenuLabel>{t("Preview")}</DropdownMenuLabel>
-              <DropdownMenuItem disabled={Boolean(playbackLockedReason) || exportState.isExporting || actualEndTime <= 0} onSelect={handleSkipBack}>{t("Skip back 5s")}</DropdownMenuItem>
-              <DropdownMenuItem disabled={Boolean(playbackLockedReason) || exportState.isExporting || actualEndTime <= 0} onSelect={handleSkipForward}>{t("Skip forward 5s")}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem checked={scopesVisible} onCheckedChange={setScopesVisible}>{t("Video scopes (Shift+S)")}</DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem checked={showSafeMargins} onCheckedChange={setShowSafeMargins}>{t("Title and action safe margins")}</DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem checked={showCompositionGrid} onCheckedChange={setShowCompositionGrid}>{t("Composition grid")}</DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem checked={canvasSnappingEnabled} onCheckedChange={(enabled) => { setCanvasSnappingEnabled(enabled); setCanvasSnapGuides({x:null,y:null}); }}>{t("Canvas snapping")}</DropdownMenuCheckboxItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem data-testid="vr-view-toggle" checked={vrViewOn && Boolean(settings.vr && settings.vr.projection !== "none")} disabled={!settings.vr || settings.vr.projection === "none"} onCheckedChange={setVrViewOn}>{t("VR video view")}{!settings.vr || settings.vr.projection === "none" ? t(" (set VR Properties first)") : ""}</DropdownMenuCheckboxItem>
-              <DropdownMenuItem data-testid="vr-view-reset-menu" disabled={!settings.vr || settings.vr.projection === "none"} onSelect={resetVrView}>{t("Reset VR view")}</DropdownMenuItem>
-              <DropdownMenuItem data-testid="sequence-vr-properties" onSelect={() => setVrDialogOpen(true)}>{t("Sequence VR Properties…")}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub><DropdownMenuSubTrigger data-testid="color-management-trigger">{t("Color management")}</DropdownMenuSubTrigger><DropdownMenuSubContent>
-                {([["display-referred", "Display-referred (default)"], ["aces", "ACES (ACEScct grading)"], ["ocio", "OpenColorIO config"]] as const).map(([value, label]) => (
-                  <DropdownMenuCheckboxItem key={value} data-testid={`color-management-${value}`} checked={(settings.colorManagement ?? "display-referred") === value} onCheckedChange={() => {
-                    if (value === "ocio") {
-                      // Without a stored config the dialog loads one; with one, switching back on is a single undoable step.
-                      if (settings.ocio) void updateSettings({ colorManagement: "ocio", acesOutput: undefined });
-                      else setOcioDialogOpen(true);
-                      return;
-                    }
-                    void updateSettings({ colorManagement: value === "aces" ? "aces" : undefined, ...(value === "aces" ? {} : { acesOutput: undefined }) });
-                  }}>{t(label)}</DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuItem data-testid="ocio-open-dialog" onSelect={() => setOcioDialogOpen(true)}>{t("OpenColorIO configuration…")}</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-[10px] font-normal text-fg-3">{t("ACES output transform")}</DropdownMenuLabel>
-                {([["srgb", "sRGB (RRT + ODT)"], ["rec709", "Rec.709 (BT.1886)"]] as const).map(([value, label]) => (
-                  <DropdownMenuCheckboxItem key={value} data-testid={`aces-output-${value}`} disabled={settings.colorManagement !== "aces"} checked={(settings.acesOutput ?? "srgb") === value} onCheckedChange={() => { void updateSettings({ acesOutput: value === "srgb" ? undefined : value }); }}>{t(label)}</DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="max-w-[260px] whitespace-normal text-[10px] font-normal leading-snug">{t("OpenColorIO: a config you load (with its LUT files) decides how each clip is read, the working space, and the display, view and looks the monitor and exports show. Settings are stored in the project and are one undo step. ACES: footage enters through an input transform (Interpret footage picks it per footage item), compositing runs in ACEScg half float, grading in ACEScct, and the picture leaves through the ACES RRT and the output transform above. HDR10 and HLG exports use the Rec.2020 1000 nit transforms. The monitor, scopes and SDR exports show the output transform. Frames with adjustment layers or text behind subject still render display-referred.")}</DropdownMenuLabel>
-              </DropdownMenuSubContent></DropdownMenuSub>
-              <SequenceColorSpaceMenu />
-              <DropdownMenuSub><DropdownMenuSubTrigger disabled={(settings.workingColorSpace ?? "rec709") !== "rec2020" && settings.colorManagement !== "aces" && settings.colorManagement !== "ocio"}>{t("HDR graphics white")}</DropdownMenuSubTrigger><DropdownMenuSubContent>
-                {GRAPHICS_WHITE_OPTIONS.map(({ nits, label }) => (
-                  <DropdownMenuCheckboxItem key={nits} checked={(settings.graphicsWhiteNits ?? DEFAULT_GRAPHICS_WHITE_NITS) === nits} onCheckedChange={() => { void updateSettings({ graphicsWhiteNits: nits === DEFAULT_GRAPHICS_WHITE_NITS ? undefined : nits }); }}>{t(label)}</DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="max-w-[240px] whitespace-normal text-[10px] font-normal leading-snug">{t("Where titles, shapes, stickers and subtitles sit in an HDR project: the brightness of their white. 203 nits is ITU-R BT.2408 graphics white. Video is not affected.")}</DropdownMenuLabel>
-              </DropdownMenuSubContent></DropdownMenuSub>
-              <DropdownMenuSub><DropdownMenuSubTrigger>{t("Sequence start timecode")}</DropdownMenuSubTrigger><DropdownMenuSubContent>
-                {SEQUENCE_START_TIMECODES.map(({ label, hours }) => {
-                  const value = sequenceStartTimecodeValue(hours, settings.frameRate);
-                  return <DropdownMenuCheckboxItem key={label} checked={(settings.startTimecode ?? "").replace(";", ":") === (value ?? "").replace(";", ":")} onCheckedChange={() => { void updateSettings({ startTimecode: value }); }}>{t(label)}</DropdownMenuCheckboxItem>;
-                })}
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="max-w-[240px] whitespace-normal text-[10px] font-normal leading-snug">{t("Written into MOV and MXF exports from the desktop app and used as the record timecode of EDL, XML and FCPXML exports. Set a custom value in the Export dialog.")}</DropdownMenuLabel>
-              </DropdownMenuSubContent></DropdownMenuSub>
-              <DropdownMenuSub><DropdownMenuSubTrigger>{t("Aspect ratio")}</DropdownMenuSubTrigger><DropdownMenuSubContent>{ASPECT_PRESETS.map((opt) => <DropdownMenuItem key={opt.label} onSelect={() => { void updateSettings({width:opt.width,height:opt.height}); }}>{t(opt.label)} · {opt.width}×{opt.height}</DropdownMenuItem>)}</DropdownMenuSubContent></DropdownMenuSub>
-              <DropdownMenuItem onSelect={handleMaximize}>{t(isMaximized ? "Restore Size" : "Maximize Preview")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleFullscreen}>{t(isFullscreen ? "Exit Full Screen" : "Full Screen")}</DropdownMenuItem>
-            </DropdownMenuContent></DropdownMenu>
           </div>
         </div>
       )}
@@ -8958,7 +8834,7 @@ export const Preview: React.FC = () => {
               <PreviewTransportIcon name="play" size={28} />
             </button>
             <strong>{t("No video selected")}</strong>
-            <span>{t("Import or select media to preview your video here.")}</span>
+            <span>{t("Add media to the timeline to see it here.")}</span>
           </div>
         )}
         {scopesVisible && (
