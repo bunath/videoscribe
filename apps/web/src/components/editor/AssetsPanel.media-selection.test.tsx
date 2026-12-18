@@ -29,14 +29,18 @@ describe("asset selection and insertion", () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); useUIStore.getState().clearSelection(); });
 
-  it("refreshes the total through actual media deletion and Undo", async () => {
+  it("refreshes the media list through actual media deletion and Undo", async () => {
     const view = render(<AssetsPanel />);
+    // Façon Clipchamp : le pied du panneau affiche l'aide au glisser-déposer,
+    // plus le total des médias (le total a disparu du footer).
     const footer = () => view.container.querySelector(".workspace-panel-footer");
-    expect(footer()).toHaveTextContent("2 items · 2.0 KB");
+    expect(footer()).toHaveTextContent("Drag and drop files here or click Import");
+    expect(view.getByRole("button", { name: "Select media First video" })).toBeInTheDocument();
+    expect(view.getByRole("button", { name: "Select media Second video" })).toBeInTheDocument();
     await act(async () => { await useProjectStore.getState().deleteMedia(media[1].id); });
-    expect(footer()).toHaveTextContent("1 item · 1.0 KB");
+    expect(view.queryByRole("button", { name: "Select media Second video" })).toBeNull();
     await act(async () => { await useProjectStore.getState().undo(); });
-    expect(footer()).toHaveTextContent("2 items · 2.0 KB");
+    expect(view.getByRole("button", { name: "Select media Second video" })).toBeInTheDocument();
   });
 
   it("keeps a populated media library idle during playback and inserts at the current time", async () => {

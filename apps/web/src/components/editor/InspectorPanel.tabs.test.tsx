@@ -19,9 +19,12 @@ describe("InspectorPanel tab navigation and clip controls", () => {
     vi.restoreAllMocks();
   });
 
-  function seedGraphic(kind: "shape" | "svg" | "sticker") {
+  async function seedGraphic(kind: "shape" | "svg" | "sticker") {
     useEngineStore.setState({ graphicsEngine: new GraphicsEngine(), titleEngine: new TitleEngine() });
     useProjectStore.getState().createNewProject("Graphic inspector navigation");
+    // Depuis la v3, un nouveau projet démarre avec zéro piste : il faut
+    // en créer une avant de poser un clip graphique dessus (addTrack est async).
+    await useProjectStore.getState().addTrack("video");
     const state = useProjectStore.getState();
     const track = state.project.timeline.tracks[0];
     const clip = kind === "shape" ? state.createShapeClip(track.id, 0, "rectangle", 5)!
@@ -33,7 +36,7 @@ describe("InspectorPanel tab navigation and clip controls", () => {
   }
 
   it("updates the graphic effect count even when edits share a timestamp", async () => {
-    const clip = seedGraphic("shape");
+    const clip = await seedGraphic("shape");
     const timestamp = useProjectStore.getState().project.modifiedAt;
     vi.spyOn(Date, "now").mockReturnValue(timestamp);
     render(<InspectorPanel />);
@@ -46,8 +49,8 @@ describe("InspectorPanel tab navigation and clip controls", () => {
     expect(screen.getByRole("button", { name: "Collapse Effects · 0 section" })).toBeInTheDocument();
   });
 
-  it("resets the tab for a replacement project that reuses the selected clip ID", () => {
-    const clip = seedGraphic("svg");
+  it("resets the tab for a replacement project that reuses the selected clip ID", async () => {
+    const clip = await seedGraphic("svg");
     const { container } = render(<InspectorPanel />);
     act(() => useInspectorNavigationStore.getState().requestSection("video-effects", clip.id));
     expect(screen.getByRole("tab", { name: "Effects" })).toHaveAttribute("aria-selected", "true");

@@ -33,6 +33,27 @@ export function incompatibleTrackMessage(mediaType: "video" | "audio" | "image")
     : "Cannot drop a video on an audio track";
 }
 
+/**
+ * Façon Clipchamp : une piste créée automatiquement s'appelle Texte /
+ * Vidéo / Audio (avec un numéro si une piste du même type existe déjà).
+ */
+const FRENCH_TRACK_TYPE_LABELS: Record<string, string> = {
+  text: "Texte",
+  video: "Vidéo",
+  image: "Vidéo",
+  audio: "Audio",
+  graphics: "Graphiques",
+};
+
+function frenchAutoTrackName(
+  tracks: Array<{ type: string }>,
+  trackType: string,
+): string {
+  const label = FRENCH_TRACK_TYPE_LABELS[trackType] ?? "Vidéo";
+  const siblings = tracks.filter((track) => track.type === trackType).length;
+  return siblings === 0 ? label : `${label} ${siblings + 1}`;
+}
+
 export function createTimelineItemSlice(
   set: Set,
   get: Get,
@@ -128,6 +149,7 @@ export function createTimelineItemSlice(
             trackId: placement.createdTrack.id,
             position: placement.createdTrack.position,
             mode: "standard",
+            name: frenchAutoTrackName(project.timeline.tracks, placement.createdTrack.trackType),
           },
         });
       }
@@ -198,6 +220,7 @@ export function createTimelineItemSlice(
             trackId: placement.createdTrack.id,
             position: placement.createdTrack.position,
             mode: "standard",
+            name: frenchAutoTrackName(project.timeline.tracks, placement.createdTrack.trackType),
           },
         });
       }

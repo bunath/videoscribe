@@ -6,7 +6,7 @@ import { useProjectStore } from "../../stores/project-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { useT } from "@openreel/i18n/react";
 
-export function WorkspaceSaveStatus() {
+export function WorkspaceSaveStatus({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const enabled = useSettingsStore((s) => s.autoSave);
   const [status, setStatus] = useState<"saved" | "pending" | "error">(() =>
@@ -55,7 +55,7 @@ export function WorkspaceSaveStatus() {
       ) : (
         <EditorHeaderIcon kind="saved" />
       )}
-      {label}
+      {!compact && label}
     </span>
   );
 }

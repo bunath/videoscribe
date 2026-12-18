@@ -3,7 +3,6 @@ import { LoaderCircle, Pause } from "lucide-react";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { useUIStore } from "../../stores/ui-store";
 import { stepEditingFrame } from "./editing-frame-rate";
-import { markPreviewRange } from "./preview/preview-range-actions";
 import { useT } from "@openreel/i18n/react";
 
 // Original paths from the authored Editor shell, inside shared shadcn buttons.
@@ -45,8 +44,8 @@ export function PreviewTransportControls({ duration, frameRate, playing, lockedR
     state.scrollToPlayhead();
   };
   const step = (direction: -1 | 1) => seek(stepEditingFrame(useTimelineStore.getState().playheadPosition, direction, frameRate));
+  // Façon Clipchamp : précédent / lecture / suivant seulement.
   return <div data-preview-playback className="flex items-center">
-    <Button type="button" variant="ghost" size="icon" aria-label={t("Mark in")} title={t("Mark In at playhead (I)")} disabled={disabled} onClick={() => { if (!blocked()) markPreviewRange("in", duration, frameRate); }}><PreviewTransportIcon name="in"/></Button>
     <Button type="button" variant="ghost" size="icon" aria-label={t("Go to start")} title={t("Go to start (Home)")} disabled={disabled} onClick={() => seek(0)}><PreviewTransportIcon name="start"/></Button>
     <Button type="button" variant="ghost" size="icon" aria-label={t("Previous frame")} disabled={disabled} onClick={() => step(-1)}><PreviewTransportIcon name="previous"/></Button>
     <Button type="button" variant="ghost" size="icon" data-preview-main-play aria-label={lockedReason ?? (playing ? t("Pause") : t("Play"))}
@@ -55,6 +54,5 @@ export function PreviewTransportControls({ duration, frameRate, playing, lockedR
     </Button>
     <Button type="button" variant="ghost" size="icon" aria-label={t("Next frame")} disabled={disabled} onClick={() => step(1)}><PreviewTransportIcon name="next"/></Button>
     <Button type="button" variant="ghost" size="icon" aria-label={t("Go to end")} title={t("Go to end (End)")} disabled={disabled} onClick={() => seek(duration)}><PreviewTransportIcon name="end"/></Button>
-    <Button type="button" variant="ghost" size="icon" aria-label={t("Mark out")} title={t("Mark Out at playhead (O)")} disabled={disabled} onClick={() => { if (!blocked()) markPreviewRange("out", duration, frameRate); }}><PreviewTransportIcon name="out"/></Button>
   </div>;
 }

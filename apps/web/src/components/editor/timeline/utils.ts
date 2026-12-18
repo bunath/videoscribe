@@ -307,3 +307,40 @@ export const getClipStyle = (trackType: string): ClipStyle => {
       };
   }
 };
+
+/**
+ * Façon Clipchamp : les pistes s'appellent Texte / Vidéo / Audio.
+ * Les noms par défaut anglais des anciens projets (Titles, B-roll, Main,
+ * Dialogue, Music, Captions, Track N) sont traduits à l'affichage,
+ * sans toucher aux données du projet. Un nom personnalisé reste tel quel.
+ */
+const FRENCH_DEFAULT_TRACK_NAMES: Record<string, string> = {
+  Titles: "Texte",
+  Captions: "Texte",
+  "B-roll": "Vidéo",
+  Main: "Vidéo",
+  Dialogue: "Audio",
+  Music: "Audio",
+};
+
+const FRENCH_TRACK_TYPE_LABELS: Record<string, string> = {
+  text: "Texte",
+  video: "Vidéo",
+  image: "Vidéo",
+  audio: "Audio",
+  graphics: "Graphiques",
+};
+
+export function frenchTrackTypeLabel(type: Track["type"]): string {
+  return FRENCH_TRACK_TYPE_LABELS[type] ?? "Vidéo";
+}
+
+export function frenchDefaultTrackName(track: Pick<Track, "name" | "type">): string {
+  const name = track.name?.trim() ?? "";
+  if (!name) return frenchTrackTypeLabel(track.type);
+  const translated = FRENCH_DEFAULT_TRACK_NAMES[name];
+  if (translated) return translated;
+  const generic = /^Track (\d+)$/.exec(name);
+  if (generic) return `${frenchTrackTypeLabel(track.type)} ${generic[1]}`;
+  return track.name;
+}

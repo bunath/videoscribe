@@ -18,8 +18,8 @@ const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
 function createDefaultTimeline(withEditingTracks = false): Timeline {
   return {
     tracks: withEditingTracks ? ([
-      ["text", "Titles", "general"], ["video", "B-roll", "general"], ["video", "Main", "general"],
-      ["audio", "Dialogue", "dialogue"], ["audio", "Music", "music"],
+      ["text", "Texte", "general"], ["video", "Vidéo", "general"], ["video", "Vidéo 2", "general"],
+      ["audio", "Audio", "dialogue"], ["audio", "Audio 2", "music"],
     ] as const).map(([type, name, role]) => ({
       id: uuidv4(), name, type, role, mode: "standard" as const, clips: [], transitions: [],
       locked: false, hidden: false, muted: false, solo: false,
