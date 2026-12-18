@@ -16,7 +16,7 @@ import React, {
 import { useShallow } from "zustand/react/shallow";
 import { TimelineRangeActions } from "./timeline/TimelineRange";
 import { EditPointTrimEntry } from "./timeline/EditPointTrimEntry";
-import { RenderCacheControls, RenderStatusBar, RENDER_STATUS_BAR_HEIGHT } from "./timeline/RenderStatusBar";
+import { RenderStatusBar, RENDER_STATUS_BAR_HEIGHT } from "./timeline/RenderStatusBar";
 import {
   Undo2,
   Redo2,
@@ -47,6 +47,7 @@ import {
   Volume2,
   VolumeX,
   Pencil,
+  Search,
 } from "@/icons/lucide-compat";
 import { cn } from "@openreel/ui";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@openreel/ui";
@@ -92,7 +93,6 @@ import { editTimelineSelection, moveLinkedTimelineClips, trimLinkedTimelineClips
 import { getEditableTimelineSelection, getLinkedTimelineSelection } from "../../utils/linked-timeline-selection";
 import { StereoOutputMeters } from "./timeline/StereoOutputMeters";
 import { MediaLibraryIcon } from "../../icons/media-library";
-import { SequenceTabs } from "./timeline/SequenceTabs";
 import { useScrubAudioStore } from "../../stores/scrub-audio-store";
 import { TrackAutomationHeaderRows, TrackAutomationRows } from "./timeline/TrackAutomationLanes";
 import { AUTOMATION_LANES_HEIGHT } from "./timeline/track-automation-geometry";
@@ -1038,18 +1038,18 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
   const addTrackItems = useMemo(
     () => [
       {
-        label: "Track",
+        label: "Video",
         icon: <Layers size={16} className="text-foreground" aria-hidden />,
-        onClick: () => addTrack("video", undefined, { mode: "standard" }),
+        onClick: () => addTrack("video", undefined, { mode: "standard", name: "Vidéo" }),
       },
       {
-        label: "Dialogue",
+        label: "Voice",
         icon: <Music size={16} className="text-clip-audio" aria-hidden />,
         onClick: () =>
           addTrack("audio", undefined, {
             mode: "standard",
             role: "dialogue",
-            name: "Dialogue",
+            name: "Voix",
           }),
       },
       {
@@ -1059,17 +1059,17 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
           addTrack("audio", undefined, {
             mode: "standard",
             role: "music",
-            name: "Music",
+            name: "Musique",
           }),
       },
       {
-        label: "Captions",
+        label: "Text",
         icon: <Type size={16} className="text-clip-text" aria-hidden />,
         onClick: () =>
           addTrack("text", undefined, {
             mode: "standard",
             role: "captions",
-            name: "Captions",
+            name: "Texte",
           }),
       },
     ],
@@ -1082,6 +1082,17 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
 
   const timelineToolbar = (
       <div className="workspace-timeline-toolbar">
+        {/* Façon Clipchamp : en-tête « Chronologie » avec recherche, zoom,
+            annuler/rétablir, aimant et ciseaux. */}
+        <span className="workspace-timeline-title"><Scissors size={16} aria-hidden />{t("Chronology")}</span>
+        <TLTool title={t("Search the timeline")} onClick={() => useUIStore.getState().openModal("search")}><Search size={16} /></TLTool>
+        <TLTool onClick={undo} disabled={!canUndo()} title={t("Undo (⌘Z)")}>
+          <Undo2 size={16} aria-hidden />
+        </TLTool>
+        <TLTool onClick={redo} disabled={!canRedo()} title={t("Redo (⇧⌘Z)")}>
+          <Redo2 size={16} aria-hidden />
+        </TLTool>
+        <span className="workspace-toolbar-divider" />
         <TLTool title={t("Selection tool (V)")} active={tool === "select"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("select")}><MousePointer2 size={17} /></TLTool>
         <TLTool title={t("Blade tool (B)")} active={tool === "blade"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("blade")}><Scissors size={16} /></TLTool>
         <TLTool title={t("Ripple trim (R)")} active={tool === "ripple"} onClick={() => useEditorWorkspaceStore.getState().setTimelineTool("ripple")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v18M8 8l-4 4 4 4M16 8l4 4-4 4" /></svg></TLTool>
@@ -1111,15 +1122,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
           <PopoverTrigger asChild><ShadcnButton variant="ghost" size="icon-sm" aria-label={t("More timeline tools")}><MoreHorizontal size={16} /></ShadcnButton></PopoverTrigger>
           <PopoverContent side="top" align="start" aria-label={t("More timeline tools")} className={cn("w-[720px] max-w-[calc(100vw-24px)] p-0", phone && "mobile-timeline-advanced-popover")}>
           <div className="workspace-timeline-advanced">      <div className="flex items-center h-12 px-4 gap-4 bg-bg-1 border-b border-border shrink-0 relative z-50">
-        <TLTool onClick={undo} disabled={!canUndo()} title={t("Undo (⌘Z)")}>
-          <Undo2 size={16} aria-hidden />
-        </TLTool>
-        <TLTool onClick={redo} disabled={!canRedo()} title={t("Redo (⇧⌘Z)")}>
-          <Redo2 size={16} aria-hidden />
-        </TLTool>
-
-        <div className="w-px h-[18px] bg-border" />
-
         <TLTool
           onClick={handleSplit}
           disabled={splittableSelectedClipIds.length === 0}
@@ -1487,8 +1489,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
       </div></div>
           </PopoverContent>
         </ShadcnPopover>
-        <RenderCacheControls />
-        <div className="workspace-timeline-summary">{t("{count} tracks ·", { count: tracks.length })} {project.timeline.duration > 0 ? t("{count} clips", { count: tracks.reduce((sum,track) => sum+track.clips.length,0)+(project.textClips?.length??0)+(project.shapeClips?.length??0)+(project.svgClips?.length??0)+(project.stickerClips?.length??0) }) : t("empty")}</div>
         <Slider aria-label={t("Timeline zoom")} className="workspace-timeline-zoom" min={ZOOM_PRESETS.MIN} max={ZOOM_PRESETS.MAX} value={[pixelsPerSecond]} onValueChange={([value]) => setZoom(value)} />
       </div>
   );
@@ -1499,7 +1499,6 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
       data-phone-timeline={phone || undefined}
       className="h-full bg-tl-bg flex flex-col min-h-0 relative overflow-hidden"
     >
-      {!phone && <SequenceTabs />}
       {/* ── Timeline toolbar (48px line-icon tools + violet zoom slider) ── */}
       {phone ? <ShadcnPopover open={phoneOptionsOpen} onOpenChange={setPhoneOptionsOpen}>
         <PopoverTrigger asChild><ShadcnButton type="button" variant="ghost" size="icon" className="mobile-timeline-add" aria-label={t("Add media or open timeline tools")}><Plus size={20} aria-hidden /></ShadcnButton></PopoverTrigger>
