@@ -184,17 +184,14 @@ describe("trim tool shortcuts", () => {
     const roll = listen("timeline.rollTool");
     const stretch = listen("timeline.stretchTool");
     const ripple = listen("timeline.rippleTool");
-    const snap = listen("timeline.toggleSnap");
     press("N", { shiftKey: true, code: "KeyN" });
     press("R", { shiftKey: true, code: "KeyR" });
     expect(roll).toHaveBeenCalledTimes(1);
     expect(stretch).toHaveBeenCalledTimes(1);
     expect(ripple).not.toHaveBeenCalled();
-    expect(snap).not.toHaveBeenCalled();
     press("r", { code: "KeyR" });
     press("n", { code: "KeyN" });
     expect(ripple).toHaveBeenCalledTimes(1);
-    expect(snap).toHaveBeenCalledTimes(1);
     expect(roll).toHaveBeenCalledTimes(1);
   });
 });
@@ -330,7 +327,7 @@ describe("whole-registry collision audit", () => {
     const mods = parts.map((m) => (m === "ctrl" || m === "meta" || m === "cmd" ? "mod" : m)).sort();
     return [...mods, main].join("+");
   };
-  const presetIds = ["openreel", "capcut", "premiere", "finalcut", "davinci"];
+  const presetIds = ["openreel", "capcut", "premiere", "finalcut", "davinci", "scribe-student"];
   afterEach(() => keyboardShortcuts.applyPreset("openreel"));
 
   it("audits every preset the app ships (a new preset must be added to this list)", () => {

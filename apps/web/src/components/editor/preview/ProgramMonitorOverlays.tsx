@@ -392,29 +392,6 @@ const FalseColorOverlay: React.FC = () => {
   );
 };
 
-const FalseColorToggle: React.FC = () => {
-  const t = useT();
-  const on = useColorMonitorStore((state) => state.falseColor);
-  const set = useColorMonitorStore((state) => state.setFalseColor);
-  return (
-    <>
-      {on ? <FalseColorOverlay /> : null}
-      <button
-        type="button"
-        aria-label={t("Toggle false colour")}
-        aria-pressed={on}
-        title={t("False colour (IRE bands)")}
-        onClick={() => set(!on)}
-        className={`absolute right-2 top-2 z-[12] rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-          on ? "bg-accent text-white" : "bg-black/55 text-white/70 hover:text-white"
-        }`}
-      >
-        FC
-      </button>
-    </>
-  );
-};
-
 const EyedropperLayer: React.FC = () => {
   const t = useT();
   const eyedropper = useColorMonitorStore((state) => state.secondary.eyedropper);
@@ -471,11 +448,14 @@ const EyedropperLayer: React.FC = () => {
 export const ProgramMonitorOverlays: React.FC = () => {
   useSecondaryViewSync();
   useKeyPickerSync();
+  // Façon Clipchamp : pas de bouton « FC » toujours visible sur l'aperçu.
+  // La fausse couleur reste activable depuis le panneau des scopes.
+  const falseColor = useColorMonitorStore((state) => state.falseColor);
   return (
     <>
+      {falseColor ? <FalseColorOverlay /> : null}
       <KeyPickerLayer />
       <ComparisonOverlayGate />
-      <FalseColorToggle />
       <EyedropperLayer />
       <WhiteBalanceEyedropperLayer />
       <DroppedFrameIndicator />

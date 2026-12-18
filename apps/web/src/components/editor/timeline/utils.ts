@@ -213,6 +213,29 @@ export const formatTimecode = (
     .padStart(2, "0")}`;
 };
 
+/**
+ * Façon Clipchamp : le temps s'affiche en minutes:secondes (« 0:00 »,
+ * « 1:36 ») dans la règle et le transport. Affichage uniquement : la
+ * précision à l'image est gardée en interne (le timecode reste en images
+ * pour le montage). `showTenths` sert aux règles très zoomées, où deux
+ * graduations tombent dans la même seconde (« 0:00.5 »).
+ */
+export const formatClipchampTime = (
+  timeInSeconds: number,
+  showTenths = false,
+): string => {
+  if (!isFinite(timeInSeconds) || isNaN(timeInSeconds) || timeInSeconds < 0) {
+    return "0:00";
+  }
+  const totalSeconds = Math.floor(timeInSeconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const base = `${minutes}:${String(seconds).padStart(2, "0")}`;
+  if (!showTenths) return base;
+  const tenths = Math.floor((timeInSeconds - totalSeconds) * 10);
+  return tenths > 0 ? `${base}.${tenths}` : base;
+};
+
 export const getTrackInfo = (track: Track, index: number): TrackInfo => {
   if (track.mode === "standard") {
     return {

@@ -3,6 +3,7 @@ import { Button, Input } from "@openreel/ui";
 import { ArrowUp, Download, Eye, Film, Folder, FolderOpen, HardDrive, Image as ImageIcon, LayoutGrid, List, Music2, Star } from "@/icons/lucide-compat";
 import type { OpenReelBrowserEntry } from "../../types/global";
 import { useMediaBrowserStore, visibleEntries, type BrowserTypeFilter } from "../../stores/media-browser-store";
+import { StockBankPanel } from "./StockBankPanel";
 import {
   addWebRoot,
   browserBackend,
@@ -102,7 +103,39 @@ export function MediaBrowserPanel() {
   const [places, setPlaces] = useState<Array<{ name: string; path: string; kind: "volume" | "place" }>>([]);
   const [pathDraft, setPathDraft] = useState("");
   const [webRoots, setWebRoots] = useState<string[]>(webRootNames());
+  const [source, setSource] = useState<"folders" | "stock">("folders");
   const requestId = useRef(0);
+
+  const sourceToggle = (
+    <div
+      className="flex items-center gap-1 border-b border-border p-2"
+      role="tablist"
+      aria-label={t("Content library source")}
+    >
+      <Button
+        type="button"
+        variant={source === "folders" ? "secondary" : "ghost"}
+        size="sm"
+        role="tab"
+        aria-selected={source === "folders"}
+        data-testid="media-browser-source-folders"
+        onClick={() => setSource("folders")}
+      >
+        <Folder size={13} aria-hidden="true" /> {t("My folders")}
+      </Button>
+      <Button
+        type="button"
+        variant={source === "stock" ? "secondary" : "ghost"}
+        size="sm"
+        role="tab"
+        aria-selected={source === "stock"}
+        data-testid="media-browser-source-stock"
+        onClick={() => setSource("stock")}
+      >
+        <Star size={13} aria-hidden="true" /> {t("Stock bank")}
+      </Button>
+    </div>
+  );
 
   const load = useCallback(async (target: string, raw: boolean) => {
     const id = ++requestId.current;
@@ -194,11 +227,24 @@ export function MediaBrowserPanel() {
     }
   };
 
+  // The stock bank is web-based: it works even without a disk backend.
+  if (source === "stock") {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-bg-1" data-testid="media-browser" data-source="stock">
+        {sourceToggle}
+        <StockBankPanel />
+      </div>
+    );
+  }
+
   if (!backend) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[12px] text-fg-3" data-testid="media-browser-unsupported">
-        <FolderOpen size={22} aria-hidden="true" />
-        <p>{t("The Media Browser needs the desktop app, or a browser that can open folders (Chrome, Edge). Use Import to add files here.")}</p>
+      <div className="flex h-full min-h-0 flex-col bg-bg-1" data-testid="media-browser" data-source="folders">
+        {sourceToggle}
+        <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[12px] text-fg-3" data-testid="media-browser-unsupported">
+          <FolderOpen size={22} aria-hidden="true" />
+          <p>{t("The Media Browser needs the desktop app, or a browser that can open folders (Chrome, Edge). Use Import to add files here.")}</p>
+        </div>
       </div>
     );
   }
@@ -255,7 +301,8 @@ export function MediaBrowserPanel() {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-bg-1" data-testid="media-browser" data-backend={backend}>
+    <div className="flex h-full min-h-0 flex-col bg-bg-1" data-testid="media-browser" data-backend={backend} data-source="folders">
+      {sourceToggle}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border p-2">
         <Button type="button" variant="ghost" size="icon" aria-label={t("Up one folder")} title={t("Up one folder")} disabled={!listing?.parent} onClick={() => go(listing?.parent ?? null)}>
           <ArrowUp size={14} aria-hidden="true" />
