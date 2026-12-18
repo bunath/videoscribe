@@ -51,18 +51,19 @@ export const AudioTab: React.FC<AudioTabProps> = ({
 
   return (
     <>
+      {showAudioEffects && clip && <PrimaryAudioProperties clipId={clipId} />}
       {showAudioEffects && clip && (
-        <InspectorSection title={t("Essential Sound")} sectionId="essential-sound" defaultOpen>
+        <InspectorSection title={t("Essential Sound")} sectionId="essential-sound" defaultOpen={false}>
           <EssentialSoundSection clipIds={[clipId]} />
         </InspectorSection>
       )}
       {showAudioEffects && clip && (
-        <InspectorSection title={t("Enhance Speech")} sectionId="enhance-speech" defaultOpen>
+        <InspectorSection title={t("Enhance Speech")} sectionId="enhance-speech" defaultOpen={false}>
           <EnhanceSpeechSection clipId={clipId} />
         </InspectorSection>
       )}
       {showAudioEffects && clip && (
-        <InspectorSection title={t("Reduce Reverb")} sectionId="reduce-reverb" defaultOpen>
+        <InspectorSection title={t("Reduce Reverb")} sectionId="reduce-reverb" defaultOpen={false}>
           <Suspense fallback={<div className="min-h-[56px] text-[11px] text-fg-muted" role="status">{t("Loading Reduce Reverb…")}</div>}>
             <ReduceReverbSection clipId={clipId} />
           </Suspense>
@@ -75,19 +76,18 @@ export const AudioTab: React.FC<AudioTabProps> = ({
           </Suspense>
         </InspectorSection>
       )}
-      {showAudioEffects && clip && <PrimaryAudioProperties clipId={clipId} />}
       {showAudioEffects && clip && (
-        <InspectorSection title={t("Audio channels")} sectionId="audio-channels" defaultOpen>
+        <InspectorSection title={t("Audio channels")} sectionId="audio-channels" defaultOpen={false}>
           <AudioChannelsSection clipIds={[clipId]} />
         </InspectorSection>
       )}
       {showAudioEffects && clip && surround && (
-        <InspectorSection title={t("Surround pan")} sectionId="surround-pan" defaultOpen>
+        <InspectorSection title={t("Surround pan")} sectionId="surround-pan" defaultOpen={false}>
           <SurroundPanSection clipId={clipId} />
         </InspectorSection>
       )}
       {showAudioEffects && clip && (
-        <InspectorSection title={t("Audio repair")} sectionId="audio-repair" defaultOpen>
+        <InspectorSection title={t("Audio repair")} sectionId="audio-repair" defaultOpen={false}>
           <RepairSection clipId={clipId} />
         </InspectorSection>
       )}

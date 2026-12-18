@@ -36,6 +36,9 @@ function expand() {
 
 describe("complete graphics catalog", () => {
   it("places an oriented 3D object and removes the complete insertion with one Undo/Redo", async () => {
+    // v3 : un nouveau projet démarre avec zéro piste — il faut créer la piste
+    // texte avant d'y placer le titre existant.
+    await state().addTrack("text");
     const track = state().project.timeline.tracks[0];
     const title = state().createTextClip(track.id, 2, "Existing title", 6)!;
     const tracksBefore = structuredClone(state().project.timeline.tracks);

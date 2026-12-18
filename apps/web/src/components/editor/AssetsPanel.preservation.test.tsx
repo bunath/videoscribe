@@ -2,6 +2,7 @@ import "../../test/install-local-storage-mock";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetsPanel } from "./AssetsPanel";
+import { EditorActionRail } from "./EditorActionRail";
 import { useProjectStore } from "../../stores/project-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useTimelineStore } from "../../stores/timeline-store";
@@ -50,17 +51,28 @@ beforeEach(() => {
   useTimelineStore.setState({ playbackLockedReason: null });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState(originals); });
-function startBackground() {
-  fireEvent.click(screen.getByRole("button", { name: "Browse stock footage Free clips, music and SFX" }));
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Backgrounds" }), { button: 0, ctrlKey: false });
+/**
+ * Les arrière-plans vivent dans la section « Graphiques » (WorkspaceGraphicsPanel),
+ * plus dans l'ancien parcours « Stock / Backgrounds » supprimé par la refonte v4.
+ * Le comportement testé ici (garde de session de la génération asynchrone) est
+ * inchangé : seul le chemin d'interface pour déclencher une génération a bougé.
+ */
+async function startBackground() {
+  fireEvent.click(screen.getByRole("button", { name: "Graphics" }));
+  const backgroundsTab = await screen.findByRole("tab", { name: "Backgrounds" });
+  // Radix Tabs (activation automatique) : l'onglet s'active au mousedown, pas au click.
+  fireEvent.mouseDown(backgroundsTab, { button: 0, ctrlKey: false });
   fireEvent.click(screen.getByRole("button", { name: BACKGROUND_PRESETS[0].name }));
+}
+function renderPanel() {
+  return render(<><EditorActionRail /><AssetsPanel /></>);
 }
 
 describe("media library preservation", () => {
   it("settles a pending background without importing if export starts, then allows retry", async () => {
     const generated = deferred<Blob>(); vi.mocked(generateBackgroundBlob).mockReturnValueOnce(generated.promise);
     const imported = vi.fn(); const added = vi.fn(); useProjectStore.setState({ importMedia: imported, addClipToNewTrack: added });
-    render(<AssetsPanel />); startBackground();
+    renderPanel(); await startBackground();
     act(() => useUIStore.getState().setExportState({ isExporting: true, progress: 1, phase: "encoding" }));
     await act(async () => generated.resolve(new Blob(["image"], { type: "image/png" })));
     expect(imported).not.toHaveBeenCalled(); expect(added).not.toHaveBeenCalled();
@@ -83,9 +95,10 @@ describe("media library preservation", () => {
     useProjectStore.getState().loadProject({ ...project, settings: { ...project.settings, width: 1280, height: 720 } });
     const generated = deferred<Blob>(); vi.mocked(generateBackgroundBlob).mockReturnValueOnce(generated.promise);
     const imported = vi.fn().mockResolvedValue({ success: true, actionId: "background" }); const added = vi.fn().mockResolvedValue({ success: true });
-    useProjectStore.setState({ importMedia: imported, addClipToNewTrack: added }); render(<AssetsPanel />);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Stock" }), { button: 0, ctrlKey: false });
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Backgrounds" }), { button: 0, ctrlKey: false });
+    useProjectStore.setState({ importMedia: imported, addClipToNewTrack: added }); renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Graphics" }));
+    const backgroundsTab = await screen.findByRole("tab", { name: "Backgrounds" });
+    fireEvent.mouseDown(backgroundsTab, { button: 0, ctrlKey: false });
     const button = screen.getByRole("button", { name: BACKGROUND_PRESETS[0].name });
     act(() => { fireEvent.click(button); fireEvent.click(button); });
     expect(generateBackgroundBlob).toHaveBeenCalledOnce();
@@ -121,7 +134,7 @@ describe("media library preservation", () => {
     const imported = vi.fn().mockResolvedValue({ success: true, actionId: "old" });
     const added = vi.fn().mockResolvedValue({ success: true });
     useProjectStore.setState({ importMedia: imported, addClipToNewTrack: added });
-    render(<AssetsPanel />); startBackground();
+    renderPanel(); await startBackground();
     act(() => { if (sameId) useProjectStore.getState().loadProject({ ...useProjectStore.getState().project }); else load(); });
     await act(async () => generated.resolve(new Blob(["old"], { type: "image/png" })));
     expect(imported).not.toHaveBeenCalled(); expect(added).not.toHaveBeenCalled();
@@ -131,8 +144,8 @@ describe("media library preservation", () => {
     const imported = deferred<{ success: boolean; actionId: string }>();
     const importMedia = vi.fn(() => imported.promise); const added = vi.fn();
     useProjectStore.setState({ importMedia, addClipToNewTrack: added });
-    render(<AssetsPanel />);
-    startBackground();
+    renderPanel();
+    await startBackground();
     await act(async () => {});
     expect(importMedia).toHaveBeenCalledOnce();
     act(() => load());
