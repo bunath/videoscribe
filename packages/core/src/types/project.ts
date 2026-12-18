@@ -300,6 +300,10 @@ export interface MediaItem {
   readonly filmstripThumbnails?: FilmstripThumbnail[];
   readonly isPlaceholder?: boolean;
   readonly originalUrl?: string;
+  /** Scribe-managed media path. The file bytes live in Scribe storage, not in the project JSON. */
+  readonly scribeFile?: string;
+  /** Existing Scribe media linked into this project without copying its bytes. */
+  readonly scribeReference?: { readonly scope: "me" | "shared"; readonly path: string };
   /** File hint stored in JSON for cross-session/cross-machine asset matching */
   /**
    * Desktop: this file is decoded by the native (ffmpeg) path because WebCodecs cannot read its codec

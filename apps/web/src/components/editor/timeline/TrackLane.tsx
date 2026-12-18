@@ -478,6 +478,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
           );
         })()}
         <TimelineToolGhost trackId={track.id} pixelsPerSecond={pixelsPerSecond} />
+        {/* Façon Clipchamp : une piste vide affiche son invite d'ajout. */}
+        {visibleClips.length === 0 && textClips.length === 0 && shapeClips.length === 0 && (graphics?.length ?? 0) === 0 && adjustmentLayers.length === 0 && (track.type === "text" || track.type === "audio") && (
+          <div className="absolute left-3 top-1/2 -translate-y-1/2 z-0 pointer-events-none text-[11px] font-medium text-fg-muted/70" aria-hidden="true">
+            {track.type === "text" ? t("Add text") : t("Add sound")}
+          </div>
+        )}
         {visibleClips
           .map((clip) => (
             <ClipComponent

@@ -16,7 +16,7 @@ import { isDesktopRuntime } from "./components/onboarding/shell/useOnboardingGat
 import { useRouter } from "./hooks/use-router";
 import { useCollabInvite } from "./hooks/useCollabInvite";
 import { useProjectRecovery } from "./hooks/useProjectRecovery";
-import { SOCIAL_MEDIA_PRESETS, type SocialMediaCategory } from "@openreel/core";
+import { SOCIAL_MEDIA_PRESETS, type MediaItem, type Project, type SocialMediaCategory } from "@openreel/core";
 
 import { getLoadedEditor, loadEditorModule } from "./editor-loader";
 import { keyboardShortcuts } from "./services/keyboard-shortcuts";
@@ -24,9 +24,11 @@ import { createEditorProject } from "./services/project-creation";
 import { toast } from "./stores/notification-store";
 import { useSceneDetectionDialogStore } from "./stores/scene-detection-dialog-store";
 import { translateNow } from "@openreel/i18n/translate";
+import { isScribeEmbedded } from "./scribe-embed";
+import { createScribePackage, importScribePackage } from "./services/scribe-package";
 
-// Polls accepted KieAI generations; loads after first paint so the poller and the KieAI client are not in the startup chunk.
-const KieAIPollerHost = lazy(() => import("./hooks/KieAIPollerHost"));
+// Génération IA retirée (refonte Clipchamp : pas d'IA du tout) : le poller
+// KieAI n'est plus monté.
 
 const LazyEditorInterface = lazy(() =>
   loadEditorModule().then((m) => ({ default: m.EditorInterface })),
@@ -60,12 +62,17 @@ const SearchModal = lazy(() =>
 const SharePage = lazy(() =>
   import("./pages/SharePage").then((m) => ({ default: m.SharePage })),
 );
+const SCRIBE_EMBEDDED = isScribeEmbedded();
+
 const LoadingSpinner: React.FC<{ message: string }> = ({ message }) => (
   <div className="h-screen w-screen bg-background flex flex-col items-center justify-center">
     <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin mb-3" />
     <span className="font-normal text-sm text-text-secondary">{message}</span>
   </div>
 );
+
+const loadingMessage = (french: string, english: string) =>
+  SCRIBE_EMBEDDED ? french : english;
 
 const PRESET_DIMENSIONS: Record<string, SocialMediaCategory> = {
   "1080x1920": "tiktok",
@@ -74,6 +81,57 @@ const PRESET_DIMENSIONS: Record<string, SocialMediaCategory> = {
   "720x1280": "instagram-stories",
   "1280x720": "youtube-video",
 };
+
+type ScribeReference = { scope: "me" | "shared"; path: string };
+type ScribeMessage = { type?: string; project?: Project | null; name?: string; mediaId?: string; path?: string; url?: string; blob?: Blob; kind?: "video" | "audio" | "image"; size?: number; reference?: ScribeReference; requestId?: string; removed?: { mediaId?: string; name?: string; scribeFile?: string }[] };
+
+function inspectLinkedMedia(url: string, type: "video" | "audio" | "image"): Promise<{ duration: number; width: number; height: number }> {
+  return new Promise((resolve) => {
+    const timeout = window.setTimeout(() => resolve({ duration: 0, width: 0, height: 0 }), 8_000);
+    if (type === "image") {
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      image.onload = () => { window.clearTimeout(timeout); resolve({ duration: 5, width: image.naturalWidth, height: image.naturalHeight }); };
+      image.onerror = () => { window.clearTimeout(timeout); resolve({ duration: 5, width: 0, height: 0 }); };
+      image.src = url;
+      return;
+    }
+    const media = document.createElement(type === "audio" ? "audio" : "video");
+    media.crossOrigin = "anonymous";
+    media.preload = "metadata";
+    media.onloadedmetadata = () => {
+      window.clearTimeout(timeout);
+      resolve({ duration: Number.isFinite(media.duration) ? media.duration : 0, width: "videoWidth" in media ? media.videoWidth : 0, height: "videoHeight" in media ? media.videoHeight : 0 });
+      media.removeAttribute("src");
+      media.load();
+    };
+    media.onerror = () => { window.clearTimeout(timeout); resolve({ duration: 0, width: 0, height: 0 }); };
+    media.src = url;
+  });
+}
+
+function sendToScribe(message: Record<string, unknown>) {
+  if (SCRIBE_EMBEDDED && window.parent !== window) window.parent.postMessage(message, window.location.origin);
+}
+
+function scribeProjectSnapshot(project: Project): Project {
+  // Keep the project file small and portable: media bytes and machine-local
+  // object URLs are stored by Scribe as separate assets.
+  const snapshot = JSON.parse(JSON.stringify(project, (key, value: unknown) =>
+    ["blob", "fileHandle", "thumbnailUrl", "waveformData", "filmstripThumbnails", "originalUrl"].includes(key)
+      ? undefined
+      : value,
+  )) as Project;
+  for (const item of snapshot.mediaLibrary.items) {
+    if (item.sourceFile?.path) {
+      Object.assign(item, { sourceFile: Object.fromEntries(Object.entries(item.sourceFile).filter(([key]) => key !== "path")) });
+    }
+    if (item.nativeSource) {
+      Object.assign(item, { nativeSource: Object.fromEntries(Object.entries(item.nativeSource).filter(([key]) => key !== "path")) });
+    }
+  }
+  return snapshot;
+}
 
 function App() {
   const activeModal = useUIStore((state) => state.activeModal);
@@ -86,7 +144,7 @@ function App() {
   const createNewProject = useProjectStore((state) => state.createNewProject);
   const hasOpenProject = useProjectStore((state) => state.hasOpenProject);
   const { isChecking, showDialog, availableSaves, recover, dismiss, clearAll } =
-    useProjectRecovery();
+    useProjectRecovery(!SCRIBE_EMBEDDED);
 
   const { route, params, navigate, parsedDimensions, fps } = useRouter();
   const hasHandledNewRoute = useRef(false);
@@ -100,12 +158,248 @@ function App() {
     };
   }, []);
   useCollabInvite();
+  useEffect(() => {
+    if (!SCRIBE_EMBEDDED || window.parent === window) return;
+    let active = true;
+    let dirtyTimer: number | undefined;
+    let loadedProjectId: string | null = null;
+    const sentMedia = new Set<string>();
+    const requestedMedia = new Set<string>();
+    const previousMedia = new Map<string, { name: string; scribeFile?: string }>();
+
+    // Signale à Scribe les médias retirés de la bibliothèque : Scribe
+    // propose alors de retirer aussi leur fichier du dossier du projet.
+    // Ne signale rien au chargement (tout le projet change) : la carte est
+    // réinitialisée à chaque SCRIBE_LOAD.
+    const reportRemovedMedia = () => {
+      if (!active || !loadedProjectId) return;
+      const current = useProjectStore.getState().project;
+      if (current.id !== loadedProjectId) return;
+      const currentIds = new Set(current.mediaLibrary.items.map((item) => item.id));
+      const removed = [...previousMedia.entries()]
+        .filter(([id]) => !currentIds.has(id))
+        .map(([id, info]) => ({ mediaId: id, name: info.name, ...(info.scribeFile ? { scribeFile: info.scribeFile } : {}) }));
+      previousMedia.clear();
+      for (const item of current.mediaLibrary.items) previousMedia.set(item.id, { name: item.name, scribeFile: item.scribeFile });
+      if (removed.length) sendToScribe({ type: "SCRIBE_MEDIA_REMOVED", removed });
+    };
+
+    const sendSnapshot = () => {
+      if (!active || !loadedProjectId) return;
+      const current = useProjectStore.getState();
+      if (current.project.id !== loadedProjectId) return;
+      for (const item of current.project.mediaLibrary.items) {
+        if (item.blob instanceof Blob && !item.scribeFile && !sentMedia.has(item.id)) {
+          sentMedia.add(item.id);
+          sendToScribe({ type: "SCRIBE_MEDIA", mediaId: item.id, name: item.name, blob: item.blob });
+        }
+      }
+      try {
+        sendToScribe({ type: "SCRIBE_DIRTY", project: scribeProjectSnapshot(current.getFullProject()) });
+      } catch (error) {
+        console.error("Could not serialize Scribe video project", error);
+      }
+    };
+
+    const requestProjectMedia = (project: Project, refresh = false) => {
+      if (!active || project.id !== loadedProjectId) return;
+      for (const item of project.mediaLibrary.items) {
+        if ((!item.scribeFile && !item.scribeReference) || (requestedMedia.has(item.id) && !refresh)) continue;
+        requestedMedia.add(item.id);
+        sendToScribe({ type: "SCRIBE_MEDIA_REQUEST", mediaId: item.id, ...(item.scribeFile ? { path: item.scribeFile } : { reference: item.scribeReference }) });
+      }
+    };
+
+    const onMessage = (event: MessageEvent<ScribeMessage>) => {
+      if (event.source !== window.parent || event.origin !== window.location.origin) return;
+      const message = event.data;
+      if (!message || typeof message.type !== "string") return;
+
+      if (message.type === "SCRIBE_LOAD") {
+        window.clearInterval(readyTimer);
+        sentMedia.clear();
+        requestedMedia.clear();
+        if (message.project) {
+          loadedProjectId = message.project.id;
+          useProjectStore.getState().loadProject(message.project);
+          requestProjectMedia(useProjectStore.getState().project);
+        } else {
+          loadedProjectId = null;
+          createNewProject(message.name || "Nouveau montage Scribe");
+          loadedProjectId = useProjectStore.getState().project.id;
+        }
+        previousMedia.clear();
+        for (const item of useProjectStore.getState().project.mediaLibrary.items) previousMedia.set(item.id, { name: item.name, scribeFile: item.scribeFile });
+        navigate("editor");
+        window.setTimeout(sendSnapshot, 500);
+        return;
+      }
+
+      if (message.type === "SCRIBE_ADD_CLOUD_MEDIA" && message.kind && message.name && message.url && message.reference) {
+        const mediaKind = message.kind;
+        const mediaName = message.name;
+        const mediaSize = Number(message.size || 0);
+        let linkedUrl: URL;
+        try { linkedUrl = new URL(message.url); } catch { return; }
+        if ((linkedUrl.protocol !== "https:" && linkedUrl.protocol !== "http:") || !message.reference.path || !loadedProjectId) return;
+        const reference = { scope: message.reference.scope, path: message.reference.path } as ScribeReference;
+        const mediaId = message.mediaId || crypto.randomUUID();
+        const currentProjectId = loadedProjectId;
+        void inspectLinkedMedia(linkedUrl.toString(), mediaKind).then((dimensions) => {
+          const current = useProjectStore.getState();
+          if (!active || current.project.id !== currentProjectId || current.project.mediaLibrary.items.some((item) => item.scribeReference?.scope === reference.scope && item.scribeReference.path === reference.path)) return;
+          const item: MediaItem = {
+            id: mediaId,
+            name: mediaName,
+            type: mediaKind,
+            fileHandle: null,
+            blob: null,
+            metadata: {
+              duration: dimensions.duration,
+              width: dimensions.width,
+              height: dimensions.height,
+              frameRate: 0,
+              codec: "",
+              sampleRate: 0,
+              channels: 0,
+              fileSize: mediaSize,
+              hasVideo: mediaKind === "video" || mediaKind === "image",
+              hasAudio: mediaKind === "audio",
+            },
+            thumbnailUrl: mediaKind === "image" ? linkedUrl.toString() : null,
+            waveformData: null,
+            originalUrl: linkedUrl.toString(),
+            scribeReference: reference,
+            isPlaceholder: false,
+            sourceFile: { name: mediaName, size: mediaSize, lastModified: 0 },
+            importedAt: Date.now(),
+          };
+          useProjectStore.setState({ project: { ...current.project, mediaLibrary: { ...current.project.mediaLibrary, items: [...current.project.mediaLibrary.items, item] }, modifiedAt: Date.now() } });
+        });
+        return;
+      }
+
+      if (message.type === "SCRIBE_SAVE") {
+        sendSnapshot();
+        sendToScribe({ type: "SCRIBE_SAVED" });
+        return;
+      }
+
+      if (message.type === "SCRIBE_MEDIA_SAVED" && message.mediaId && message.path) {
+        sentMedia.delete(message.mediaId);
+        useProjectStore.setState((current) => ({
+          project: {
+            ...current.project,
+            mediaLibrary: {
+              ...current.project.mediaLibrary,
+              items: current.project.mediaLibrary.items.map((item) => item.id === message.mediaId
+                ? { ...item, scribeFile: message.path }
+                : item),
+            },
+          },
+        }));
+        sendSnapshot();
+        return;
+      }
+
+      if (message.type === "SCRIBE_MEDIA_ERROR" && message.mediaId) {
+        sentMedia.delete(message.mediaId);
+        return;
+      }
+
+      if (message.type === "SCRIBE_PACKAGE_EXPORT" && message.requestId) {
+        const requestId = message.requestId;
+        void (async () => {
+          try {
+            const blob = await createScribePackage(useProjectStore.getState().getFullProject());
+            sendToScribe({ type: "SCRIBE_PACKAGE_EXPORTED", requestId, blob });
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+            const relink = /Relink “(.+?)”/.exec(detail)?.[1];
+            sendToScribe({
+              type: "SCRIBE_PACKAGE_ERROR",
+              requestId,
+              message: relink
+                ? `Média manquant : ${relink}. Réimporte-le avant d'exporter le projet.`
+                : `Export du projet impossible : ${detail}`,
+            });
+          }
+        })();
+        return;
+      }
+
+      if (message.type === "SCRIBE_PACKAGE_IMPORT" && message.requestId && message.blob instanceof Blob) {
+        const requestId = message.requestId;
+        void (async () => {
+          try {
+            const project = await importScribePackage(message.blob!);
+            loadedProjectId = project.id;
+            sentMedia.clear();
+            requestedMedia.clear();
+            previousMedia.clear();
+            useProjectStore.getState().loadProject(project);
+            for (const item of project.mediaLibrary.items) previousMedia.set(item.id, { name: item.name, scribeFile: item.scribeFile });
+            sendToScribe({ type: "SCRIBE_PACKAGE_IMPORTED", requestId });
+            window.setTimeout(sendSnapshot, 500);
+          } catch (error) {
+            sendToScribe({ type: "SCRIBE_PACKAGE_ERROR", requestId, message: `Import du projet impossible : ${error instanceof Error ? error.message : String(error)}` });
+          }
+        })();
+        return;
+      }
+
+      if (message.type === "SCRIBE_MEDIA_URL" && message.mediaId && typeof message.url === "string") {
+        let validUrl: URL;
+        try { validUrl = new URL(message.url); } catch { return; }
+        if (validUrl.protocol !== "https:" && validUrl.protocol !== "http:") return;
+        useProjectStore.setState((current) => ({
+          project: {
+            ...current.project,
+            mediaLibrary: {
+              ...current.project.mediaLibrary,
+              items: current.project.mediaLibrary.items.map((item) => item.id === message.mediaId
+                ? { ...item, blob: null, fileHandle: null, originalUrl: validUrl.toString(), isPlaceholder: false }
+                : item),
+            },
+          },
+        }));
+      }
+    };
+
+    const unsubscribe = useProjectStore.subscribe((state, previous) => {
+      if (state.project === previous.project) return;
+      if (loadedProjectId && state.project.id === loadedProjectId) {
+        requestProjectMedia(state.project);
+        reportRemovedMedia();
+        window.clearTimeout(dirtyTimer);
+        dirtyTimer = window.setTimeout(sendSnapshot, 350);
+      }
+    });
+    const readyTimer = window.setInterval(() => sendToScribe({ type: "SCRIBE_READY" }), 500);
+    const mediaRefreshTimer = window.setInterval(() => {
+      const current = useProjectStore.getState().project;
+      if (loadedProjectId && current.id === loadedProjectId) requestProjectMedia(current, true);
+    }, 10 * 60 * 1000);
+    window.addEventListener("message", onMessage);
+    sendToScribe({ type: "SCRIBE_READY" });
+
+    return () => {
+      active = false;
+      window.clearTimeout(dirtyTimer);
+      window.clearInterval(readyTimer);
+      window.clearInterval(mediaRefreshTimer);
+      unsubscribe();
+      window.removeEventListener("message", onMessage);
+    };
+  }, [createNewProject, navigate]);
   // Help > "Welcome & Setup" re-opens the welcome screen even when it is skipped on startup.
   const onboardingBandOpen = useOnboardingStore((state) => state.bandOpen === true);
   const showWelcome =
-    route === "templates" ||
-    route === "recent" ||
-    (route === "welcome" && (!skipWelcomeScreen || onboardingBandOpen));
+    !SCRIBE_EMBEDDED && (
+      route === "templates" ||
+      route === "recent" ||
+      (route === "welcome" && (!skipWelcomeScreen || onboardingBandOpen))
+    );
   const isSharePage = route === "share" && params.shareId;
 
   useEffect(() => {
@@ -278,12 +572,9 @@ function App() {
   return (
     <div className="h-screen h-[100dvh] w-screen bg-background text-text-primary overflow-hidden">
       <MobileBlocker />
-      <Suspense fallback={null}>
-        <KieAIPollerHost />
-      </Suspense>
       {isSharePage ? (
         <Suspense
-          fallback={<LoadingSpinner message="Loading shared video..." />}
+          fallback={<LoadingSpinner message={loadingMessage("Ouverture de la vidéo partagée…", "Loading shared video...")} />}
         >
           <SharePage shareId={params.shareId!} />
         </Suspense>
@@ -293,14 +584,14 @@ function App() {
         <LoadingSpinner
           message={
             isChecking
-              ? "Checking for saved projects..."
+              ? loadingMessage("Vérification du projet vidéo…", "Checking for saved projects...")
               : showDialog
-                ? "Choose a saved project or start fresh..."
-                : "Opening project..."
+                ? loadingMessage("Choisis un projet ou démarre un nouveau montage…", "Choose a saved project or start fresh...")
+                : loadingMessage("Ouverture du projet vidéo…", "Opening project...")
           }
         />
       ) : (
-        <Suspense fallback={<LoadingSpinner message="Loading editor..." />}>
+        <Suspense fallback={<LoadingSpinner message={loadingMessage("Chargement du montage vidéo…", "Loading editor...")} />}>
           <EditorInterface />
         </Suspense>
       )}
