@@ -99,8 +99,8 @@ const MultiCameraDialog = React.lazy(() =>
 // Compact mode: timeline takes most of the height, leaving a small preview.
 const COMPACT_TIMELINE_VH = 80;
 
-// The reference rail has 52 px of content plus its 1 px separator.
-const RAIL_WIDTH = 53;
+// The reference rail has 72 px of content (icon + label) plus its 1 px separator.
+const RAIL_WIDTH = 73;
 
 const MIN_STAGE_W = 380;
 const RESIZE_HANDLE = 1;

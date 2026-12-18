@@ -6,7 +6,7 @@ import { useAIConnectionStore } from "../../stores/ai-connection-store";
 import { useEditorWorkspaceStore } from "../../stores/editor-workspace-store";
 import { DesktopExportButton } from "../../desktop/editor/DesktopExportButton";
 import { WindowControls } from "../../desktop/shell/WindowControls";
-import { Button as ShadcnButton, Input } from "@openreel/ui";
+import { Button as ShadcnButton, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger, Input } from "@openreel/ui";
 import { EditorHeaderIcon } from "./EditorHeaderIcon";
 import { EditorExportControl } from "./EditorExportControl";
 import { getQuickExportPresets, type QuickExportPresetId, type QuickVideoExportSettings } from "../../services/quick-export-presets";
@@ -14,7 +14,7 @@ import { cacheScribeMediaForExport, type ScribeExportMediaCache } from "../../se
 import { WorkspaceSaveStatus } from "./WorkspaceSaveStatus";
 import { EditorMenuBar } from "./EditorMenuBar";
 import React, { lazy, Suspense, useCallback, useState, useEffect, useMemo, useRef } from "react";
-import { X } from "@/icons/lucide-compat";
+import { X, ChevronDown, Share2 } from "@/icons/lucide-compat";
 import { useProjectStore } from "../../stores/project-store";
 import { useUIStore } from "../../stores/ui-store";
 import { useTimelineStore } from "../../stores/timeline-store";
@@ -50,6 +50,20 @@ const ScreenRecorder = lazy(() => import("./ScreenRecorder").then((m) => ({ defa
 const ProjectPackageDialog = lazy(() => import("./ProjectPackageDialog").then((m) => ({ default: m.ProjectPackageDialog })));
 const SCRIBE_STUDENT_MODE = isScribeEmbedded();
 
+// Façon Clipchamp : le bouton Taille change le format du projet via le
+// mécanisme existant updateSettings (une seule étape d'annulation, les
+// graphiques sont mis à l'échelle). Mêmes presets que le menu « Aspect ratio »
+// de l'aperçu, plus le 2:3 (1000×1500, preset Pinterest).
+const SIZE_PRESETS: Array<{ label: string; width: number; height: number }> = [
+  { label: "16:9", width: 1920, height: 1080 },
+  { label: "9:16", width: 1080, height: 1920 },
+  { label: "1:1", width: 1080, height: 1080 },
+  { label: "4:5", width: 1080, height: 1350 },
+  { label: "4:3", width: 1440, height: 1080 },
+  { label: "21:9", width: 2560, height: 1080 },
+  { label: "2:3", width: 1000, height: 1500 },
+];
+
 
 export const Toolbar: React.FC = () => {
   const t = useT();
@@ -62,6 +76,12 @@ export const Toolbar: React.FC = () => {
   const isDesktop = typeof window !== "undefined" && window.openreel?.platform === "desktop";
   const nativePlatform = /Mac/i.test(navigator.platform) ? "darwin" : /Win/i.test(navigator.platform) ? "win32" : "linux";
   const project = useProjectStore((state) => state.project);
+  const updateSettings = useProjectStore((state) => state.updateSettings);
+  const handleSizeChange = useCallback((preset: { label: string; width: number; height: number }) => {
+    if (preset.width === project.settings.width && preset.height === project.settings.height) return;
+    if (useUIStore.getState().exportState.isExporting) return;
+    void updateSettings({ width: preset.width, height: preset.height });
+  }, [project.settings.width, project.settings.height, updateSettings]);
   const loopStart = useTimelineStore((state) => state.loopStart);
   const loopEnd = useTimelineStore((state) => state.loopEnd);
   const renameProject = useProjectStore((state) => state.renameProject);
@@ -409,7 +429,7 @@ export const Toolbar: React.FC = () => {
   );
 
   return (
-    <header data-scribe-student={SCRIBE_STUDENT_MODE ? "true" : undefined} className={`${phone ? "mobile-editor-header" : "workspace-topbar flex items-center border-b border-border"} shrink-0 z-30 relative ${isDesktop ? `workspace-native-${nativePlatform}` : ""}`} style={isDesktop ? { WebkitAppRegion: "drag" } as React.CSSProperties : undefined}>
+    <header data-scribe-student={SCRIBE_STUDENT_MODE ? "true" : undefined} className={`${phone ? "mobile-editor-header" : "workspace-topbar flex items-center border-b border-border bg-bg-1"} shrink-0 z-30 relative ${isDesktop ? `workspace-native-${nativePlatform}` : ""}`} style={isDesktop ? { WebkitAppRegion: "drag" } as React.CSSProperties : undefined}>
       {aiConnectionLatched && (
         <Suspense fallback={null}>
           <AIConnectionDialog />
@@ -448,8 +468,32 @@ export const Toolbar: React.FC = () => {
         {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="ghost" className="workspace-collab" data-testid="collab-button" data-connection={collabConnection} aria-label={t("Collaborate")} title={t("Edit this project with other people")} onClick={openCollabDialog}>
           {collabConnection === "off" ? t("Collaborate") : collabConnection === "live" ? t("Live") : collabConnection === "offline" ? t("Offline") : t("Joining…")}
         </ShadcnButton>}
-        {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-share" title={t("Back up or package this project")} aria-label={t("Project backup")} onClick={() => setIsShareOpen(true)}>{t("Backup")}</ShadcnButton>}
-        {SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-record" onClick={() => useUIStore.getState().openModal("recorder")}>{t("Enregistrer écran")}</ShadcnButton>}
+        {!SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-share bg-bg-1 border-border rounded-lg" title={t("Back up or package this project")} aria-label={t("Project backup")} onClick={() => setIsShareOpen(true)}>{t("Backup")}</ShadcnButton>}
+        {SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" className="workspace-record bg-bg-1 border-border rounded-lg" onClick={() => useUIStore.getState().openModal("recorder")}>{t("Enregistrer écran")}</ShadcnButton>}
+        {/* Taille façon Clipchamp : choix du format du projet (16:9 par défaut). */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <ShadcnButton variant="secondary" type="button" data-testid="toolbar-size-button" className="workspace-share bg-bg-1 border-border rounded-lg" aria-label={t("Size")} title={t("Project format")}>{t("Size")} <ChevronDown size={14} aria-hidden /></ShadcnButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[220px]">
+            <DropdownMenuLabel>{t("Project format")}</DropdownMenuLabel>
+            {SIZE_PRESETS.map((preset) => (
+              <DropdownMenuCheckboxItem
+                key={preset.label}
+                checked={preset.width === project.settings.width && preset.height === project.settings.height}
+                onCheckedChange={() => handleSizeChange(preset)}
+              >
+                {t(preset.label)} · {preset.width}×{preset.height}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {/* Partager façon Clipchamp. Il n'existe pas d'action de partage vidéo côté
+            éditeur : le partage de la vidéo se fait dans Scribe, après l'export.
+            Ce bouton partage le projet lui-même, sous forme de paquet portable
+            (.oreelpack) à envoyer à quelqu'un — l'action la plus proche qui
+            existe (même dialogue que « Backup » hors Scribe). */}
+        {SCRIBE_STUDENT_MODE && <ShadcnButton variant="secondary" type="button" data-testid="toolbar-share-button" className="workspace-share bg-bg-1 border-border rounded-lg" aria-label={t("Share")} title={t("Share this project")} onClick={() => setIsShareOpen(true)}><Share2 size={14} aria-hidden /> {t("Share")}</ShadcnButton>}
         {/* Simple / Avancé façon Clipchamp : les titres animés et les fonctions avancées n'apparaissent qu'en mode Avancé. */}
         <div role="group" aria-label={t("Editing mode")} className="workspace-mode">
           <ShadcnButton variant="ghost" aria-pressed={!advancedMode} onClick={() => setAdvancedMode(false)}>{t("Simple")}</ShadcnButton>
