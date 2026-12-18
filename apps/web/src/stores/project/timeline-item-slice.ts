@@ -6,6 +6,7 @@ import type { Action, ActionResult } from "@openreel/core";
 import {
   resolveTimelineItem,
   resolveTimelinePlacement,
+  trackTypeForMedia,
   withUniversalTracksCapability,
 } from "@openreel/core";
 import type { ProjectState } from "../project-store";
@@ -21,9 +22,16 @@ type TimelineItemSlice = Pick<
 >;
 
 const failure = (
-  code: "INVALID_PARAMS" | "TRACK_NOT_FOUND" | "TRACK_LOCKED" | "OVERLAP_DETECTED",
+  code: "INVALID_PARAMS" | "TRACK_NOT_FOUND" | "TRACK_LOCKED" | "OVERLAP_DETECTED" | "INCOMPATIBLE_TYPE",
   message: string,
 ): ActionResult => ({ success: false, error: { code, message } });
+
+/** i18n key for the refusal toast; audio tracks only accept sound. */
+export function incompatibleTrackMessage(mediaType: "video" | "audio" | "image"): string {
+  return mediaType === "image"
+    ? "Cannot drop an image on an audio track"
+    : "Cannot drop a video on an audio track";
+}
 
 export function createTimelineItemSlice(
   set: Set,
@@ -83,6 +91,7 @@ export function createTimelineItemSlice(
             duration,
             policy: "stack-above",
             newTrackId,
+            mediaType: mediaItem.type,
           })
         : {
             ok: true as const,
@@ -91,6 +100,7 @@ export function createTimelineItemSlice(
             createdTrack: {
               id: newTrackId,
               position: project.timeline.tracks.length,
+              trackType: trackTypeForMedia(mediaItem.type),
             },
           };
 
@@ -100,6 +110,9 @@ export function createTimelineItemSlice(
         }
         if (placement.reason === "track-locked") {
           return failure("TRACK_LOCKED", "Destination track is locked");
+        }
+        if (placement.reason === "incompatible-track") {
+          return failure("INCOMPATIBLE_TYPE", incompatibleTrackMessage(mediaItem.type));
         }
         return failure("OVERLAP_DETECTED", "The destination interval is occupied");
       }
@@ -111,7 +124,7 @@ export function createTimelineItemSlice(
           id: uuidv4(),
           timestamp: Date.now(),
           params: {
-            trackType: "video",
+            trackType: placement.createdTrack.trackType,
             trackId: placement.createdTrack.id,
             position: placement.createdTrack.position,
             mode: "standard",
@@ -145,6 +158,13 @@ export function createTimelineItemSlice(
       }
 
       const requestedTrackId = targetTrackId ?? resolved.trackId;
+      // A clip already sitting on a track keeps moving within it (legacy
+      // projects may hold media on an audio row); only an explicit move onto
+      // another row is checked against that row's media kind.
+      const mediaType =
+        resolved.kind === "media" && targetTrackId
+          ? resolved.mediaItem?.type
+          : undefined;
       const placement = resolveTimelinePlacement(project, {
         targetTrackId: requestedTrackId,
         startTime,
@@ -152,6 +172,7 @@ export function createTimelineItemSlice(
         policy: targetTrackId ? dragPlacementPolicy() : "gap",
         excludeItemIds: [itemId],
         newTrackId: uuidv4(),
+        mediaType,
       });
       if (!placement.ok) {
         if (placement.reason === "track-not-found") {
@@ -159,6 +180,9 @@ export function createTimelineItemSlice(
         }
         if (placement.reason === "track-locked") {
           return failure("TRACK_LOCKED", "Destination track is locked");
+        }
+        if (placement.reason === "incompatible-track" && mediaType) {
+          return failure("INCOMPATIBLE_TYPE", incompatibleTrackMessage(mediaType));
         }
         return failure("OVERLAP_DETECTED", "The destination interval is occupied");
       }
@@ -170,7 +194,7 @@ export function createTimelineItemSlice(
           id: uuidv4(),
           timestamp: Date.now(),
           params: {
-            trackType: "video",
+            trackType: placement.createdTrack.trackType,
             trackId: placement.createdTrack.id,
             position: placement.createdTrack.position,
             mode: "standard",
