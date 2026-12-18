@@ -11,6 +11,8 @@ import { EmptyProjectStart } from "./EmptyProjectStart";
 import { registerPreviewCanvas } from "./scopes/preview-canvas-registry";
 import { notifyPreviewDeviceLoss, registerProgramRenderer } from "./preview/device-loss";
 import { ProgramMonitorOverlays } from "./preview/ProgramMonitorOverlays";
+import { MediaCheckOverlay } from "./preview/MediaCheckOverlay";
+import { useMediaCheckStore } from "../../stores/media-check-store";
 import { useVrViewStore } from "../../stores/vr-view-store";
 import { DynamicTrimTwoUp } from "./preview/DynamicTrimTwoUp";
 import { TrimMonitor } from "./preview/TrimMonitor";
@@ -27,12 +29,11 @@ import React, {
 } from "react";
 import type { InputVideoTrack } from "mediabunny";
 import { PreviewTimecode } from "./PreviewTimecode";
-import { MonitorTabs } from "./MonitorTabs";
 import { PreviewScrubber } from "./PreviewScrubber";
+import { useEditorWorkspaceStore } from "../../stores/editor-workspace-store";
 import { PreviewTransportControls, PreviewTransportIcon } from "./PreviewTransportControls";
 import { PreviewFrameStatus } from "./PreviewFrameStatus";
 import { explainUndecodableVideo } from "./preview/undecodable-reason";
-import { buildPreviewLabelIndex, previewLabelAt } from "./preview/active-layer-label";
 import { hasShortcutFocus } from "../../services/keyboard-shortcuts";
 import { ExportProgressOverlay } from "./ExportProgressOverlay";
 import { useProjectFonts } from "../../hooks/useProjectFonts";
@@ -181,7 +182,7 @@ import { APPROXIMATION_DELAY_MS, APPROXIMATION_MAX_DISTANCE, PresentedFrameTrack
 import { LatestPreviewFrames, type PreviewFrameRequest, type PreviewFrameState } from "./preview/latest-preview-frames";
 import { resolvePlaybackLoop, resolvePlaybackStart } from "../../utils/playback-loop";
 import { ProcessingOverlay } from "./ProcessingOverlay";
-import { editingFrameDurationMs } from "./editing-frame-rate";
+import { editingFrameDurationMs, editingFrameStepSeconds } from "./editing-frame-rate";
 import {
   getPersonSegmentationEngine,
   getBackgroundRemovalEngine,
@@ -1675,9 +1676,6 @@ export const Preview: React.FC = () => {
     playbackState,
     playbackLockedReason,
     playbackRate,
-    loopEnabled,
-    loopStart,
-    loopEnd,
     isScrubbing,
     scrubPosition,
     pause,
@@ -1692,6 +1690,17 @@ export const Preview: React.FC = () => {
   }, [isScrubbing]);
 
   const isPlaying = playbackState === "playing";
+
+  // Temporary "check this media" view (double-click a media tile): the
+  // preview otherwise always shows the timeline frame under the playhead.
+  // Any playhead move or playback start clears it (media-check store +
+  // timeline store), so the preview returns to the timeline.
+  const mediaCheckMediaId = useMediaCheckStore((state) => state.mediaId);
+  const mediaCheckNonce = useMediaCheckStore((state) => state.nonce);
+  const mediaCheckMedia = React.useMemo(
+    () => (mediaCheckMediaId ? getMediaItem(mediaCheckMediaId) ?? null : null),
+    [mediaCheckMediaId, getMediaItem],
+  );
 
   const motionPathClip = React.useMemo(() => {
     if (!motionPathMode || !motionPathClipId) return null;
@@ -3594,9 +3603,42 @@ export const Preview: React.FC = () => {
   }, [isPlaying]);
 
   // Retry audio decodes that failed earlier: a failure is only remembered until the next play.
+  // Playback also ends a media check: the preview returns to the timeline.
   useEffect(() => {
-    if (isPlaying) failedAudioBufferRef.current.clear();
+    if (isPlaying) {
+      failedAudioBufferRef.current.clear();
+      useMediaCheckStore.getState().clear();
+    }
   }, [isPlaying]);
+
+  // Playback sync safety net: the timeline playhead store is normally
+  // published by the frame loops, but a stalled decode (up to the 4 s
+  // decode deadline) freezes those loops while the audio clock runs on —
+  // the cursor would stop while the sound continues. The master clock
+  // (audio time) is the single source of truth, so this subscription
+  // catches the store playhead up whenever a loop falls more than one
+  // frame behind it. It stays silent in normal playback (the loops
+  // publish every frame), so it adds no render churn.
+  useEffect(() => {
+    const clock = getMasterClock();
+    const frameStepSeconds = editingFrameStepSeconds(settings.frameRate);
+    let lastCatchUpAt = 0;
+    const unsubscribe = clock.subscribe({
+      onTimeUpdate: (time) => {
+        if (!clock.isPlaying) return;
+        const storeTime = useTimelineStore.getState().playheadPosition;
+        const now = performance.now();
+        if (
+          time - storeTime > frameStepSeconds &&
+          now - lastCatchUpAt >= editingFrameDuration
+        ) {
+          lastCatchUpAt = now;
+          useTimelineStore.getState().setPlayheadPosition(time);
+        }
+      },
+    });
+    return unsubscribe;
+  }, [settings.frameRate, editingFrameDuration]);
 
   const playheadPositionRef = useRef(playheadPosition);
   useEffect(() => {
@@ -3667,8 +3709,6 @@ export const Preview: React.FC = () => {
         : emptyBg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      let hasRenderedContent = false;
-
       const allRenderableTracks = getVisibleTrackRenderOrder(timelineTracks);
 
       for (const { track } of allRenderableTracks) {
@@ -3681,7 +3721,6 @@ export const Preview: React.FC = () => {
             if (time >= clipStart && time < clipEnd) {
               const mediaItem = getMediaItem(clip.mediaId);
               if (mediaItem) {
-                hasRenderedContent = true;
                 ctx.fillStyle = textPrimary;
                 ctx.font = "bold 24px Inter, sans-serif";
                 ctx.textAlign = "center";
@@ -3698,7 +3737,6 @@ export const Preview: React.FC = () => {
                   canvas.height / 2 + 30,
                 );
               } else if ((clip as ClipWithPlaceholder).isPlaceholder) {
-                hasRenderedContent = true;
                 ctx.fillStyle = textSecondary;
                 ctx.font = "bold 20px Inter, sans-serif";
                 ctx.textAlign = "center";
@@ -3729,7 +3767,6 @@ export const Preview: React.FC = () => {
             canvas.height,
             time,
           );
-          hasRenderedContent = true;
         }
         const trackTextClips = activeTextClips.filter(
           (clip) => clip.trackId === track.id,
@@ -3745,7 +3782,6 @@ export const Preview: React.FC = () => {
             isPlaying,
             getBehindSubjectStreamId(timelineTracks, time, getMediaItem),
           );
-          hasRenderedContent = true;
         }
       }
 
@@ -3760,35 +3796,8 @@ export const Preview: React.FC = () => {
         );
       }
 
-      const audioTracks = timelineTracks.filter((track) => !track.hidden);
-      const hasActiveAudioClip = audioTracks.some((track) =>
-        track.clips.some(
-          (clip) =>
-            mediaClipHasAudio(clip) &&
-            time >= clip.startTime && time < clip.startTime + clip.duration,
-        ),
-      );
-
-      if (
-        !hasRenderedContent &&
-        activeTextClips.length === 0 &&
-        activeShapeClips.length === 0 &&
-        activeSubtitles.length === 0 &&
-        !hasActiveMotionInstances(time) &&
-        !hasActiveAudioClip &&
-        // Gaps and the playhead parked at the timeline end have nothing active
-        // either; only an empty timeline should invite an import.
-        !timelineTracks.some((track) => track.clips.length > 0)
-      ) {
-        ctx.fillStyle = emptyText;
-        ctx.font = "24px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          t("Import media to get started"),
-          canvas.width / 2,
-          canvas.height / 2,
-        );
-      }
+      // Timeline vide : l'invitation à importer est affichée en HTML
+      // par-dessus l'aperçu (voir workspace-preview-empty), pas sur le canvas.
       if (!canCommit()) return false;
       const mainCtx = canvas.getContext("2d");
       if (!mainCtx) return false;
@@ -8677,18 +8686,6 @@ export const Preview: React.FC = () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
-  const previewLoopRange = resolvePlaybackLoop(
-    { loopEnabled: true, loopStart, loopEnd },
-    actualEndTime,
-  );
-  const handleToggleLoop = () => {
-    const state = useTimelineStore.getState();
-    if (!state.loopEnabled && previewLoopRange) {
-      state.setLoopRange(previewLoopRange.start, previewLoopRange.end);
-    }
-    state.setLoopEnabled(!state.loopEnabled);
-  };
-
   // The mask pen owns the frame while it is armed: no transform handles under it.
   const maskPenActive = useMaskPenStore((state) => state.active);
   const showResizeHandles = !isPlaying && !maskPenActive && selectedClip && clipBounds;
@@ -8757,16 +8754,18 @@ export const Preview: React.FC = () => {
 
   const shouldShowCropMode = cropMode && cropClipId && cropClip && cropVideoSrc;
 
-  const previewLabelIndex = useMemo(
-    () => buildPreviewLabelIndex(project, allTextClips, allShapeClips),
-    [project, allTextClips, allShapeClips],
-  );
+  // Façon Clipchamp : timeline vide → l'aperçu invite à importer un média
+  // (grand bouton lecture + textes), au lieu d'un cadre noir vide.
+  const previewEmpty =
+    !project.timeline.tracks.some((track) => track.clips.length > 0) &&
+    (project.textClips?.length ?? 0) === 0 &&
+    (project.shapeClips?.length ?? 0) === 0 &&
+    (project.timeline.subtitles?.length ?? 0) === 0;
   const phoneFrameRemainder = phone && previewFrameSize.height > videoAreaSize.height && previewFrameSize.height - videoAreaSize.height < 1;
   const previewHeader = (<>
       {/* ── Panel bar header (mockup: 'Player') ───────────────── */}
       {!isMaximized && !isFullscreen && (
         <div className="workspace-preview-header">
-          <MonitorTabs active="program" /><span>{t("Timeline 1")}</span>
           <div className="workspace-preview-options">
             <MaskPenButton />
             <ObjectMaskButton />
@@ -8878,9 +8877,6 @@ export const Preview: React.FC = () => {
         <PreviewTransportControls duration={actualEndTime} frameRate={settings.frameRate} playing={isPlaying}
           lockedReason={playbackLockedReason} exporting={exportState.isExporting} onTogglePlayback={togglePlayback} />
         <div data-preview-tools className="flex gap-1.5 items-center">
-          <ShadcnButton variant="ghost" size="icon-sm" title={t("Loop {frameTimecode} to {frameTimecode2} • I: mark start • O: mark end • Shift+L: toggle", { frameTimecode: formatFrameTimecode(previewLoopRange?.start ?? 0, settings.frameRate), frameTimecode2: formatFrameTimecode(previewLoopRange?.end ?? 0, settings.frameRate) })} aria-pressed={loopEnabled} onClick={handleToggleLoop} type="button" aria-label={loopEnabled ? t("Disable preview loop") : t("Enable preview loop")} disabled={(actualEndTime <= 0 || exportState.isExporting)} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg", `w-[34px] h-[34px] grid place-items-center rounded-[7px] transition-colors ${loopEnabled ? "bg-accent/15 text-accent" : "bg-bg-2 text-fg-2 hover:bg-bg-3 hover:text-fg"}`)}>
-            {<PreviewTransportIcon name="loop" size={16} strokeWidth={1.8} />}
-          </ShadcnButton>
           <ShadcnButton variant="ghost" size="icon-sm" onClick={() => setIsMuted(!userMuted)} type="button" aria-label={isMuted ? t("Unmute") : t("Mute")} title={isMuted ? t("Unmute") : t("Mute")} className={cn("inline-flex shrink-0 items-center justify-center rounded-[7px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", "h-7 w-7", "bg-transparent text-fg-muted hover:bg-bg-2 hover:text-fg", `w-[34px] h-[34px] grid place-items-center rounded-[7px] transition-colors ${
               isMuted
                 ? "bg-bg-2 text-status-error"
@@ -8949,8 +8945,22 @@ export const Preview: React.FC = () => {
         onMouseMove={interactionMode !== "none" ? handleMouseMove : undefined}
         onMouseUp={handleMouseUp}
       >
-        <div className="workspace-preview-meta"><span>{settings.width}×{settings.height} · {Math.round(previewFrameSize.width / programWidth * 100)}%</span><span>{previewLabelAt(previewLabelIndex, playheadPosition)}</span></div>
         <EmptyProjectStart />
+        {previewEmpty && (
+          <div className="workspace-preview-empty" data-testid="preview-empty-state">
+            <button
+              type="button"
+              className="workspace-preview-empty-play"
+              aria-label={t("Import media")}
+              title={t("Import media")}
+              onClick={() => useEditorWorkspaceStore.getState().setSection("media")}
+            >
+              <PreviewTransportIcon name="play" size={28} />
+            </button>
+            <strong>{t("No video selected")}</strong>
+            <span>{t("Import or select media to preview your video here.")}</span>
+          </div>
+        )}
         {scopesVisible && (
           <React.Suspense fallback={null}>
             <ScopesPanel />
@@ -8992,6 +9002,13 @@ export const Preview: React.FC = () => {
           />
 
           <ProgramMonitorOverlays />
+          {mediaCheckMedia && (
+            <MediaCheckOverlay
+              key={`${mediaCheckMedia.id}:${mediaCheckNonce}`}
+              media={mediaCheckMedia}
+              onClose={() => useMediaCheckStore.getState().clear()}
+            />
+          )}
           {vrViewOn ? (
             <React.Suspense fallback={null}>
               <VrMonitorOverlay />
