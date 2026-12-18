@@ -8,15 +8,37 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EffectsPanel, TransitionsPanel } from "./EffectsTransitionsPanel";
-import { type Clip } from "@openreel/core";
+import { type Clip, type Track } from "@openreel/core";
 import { useUIStore } from "../../../stores/ui-store";
 import { useInspectorNavigationStore } from "../../../stores/inspector-navigation-store";
 import { useProjectStore } from "../../../stores/project-store";
 import { useEditorWorkspaceStore } from "../../../stores/editor-workspace-store";
 import { getTransitionBridge } from "../../../bridges/transition-bridge";
 
+const makeTrack = (id: string, type: Track["type"], name: string, role?: Track["role"]): Track => ({
+  id, type, name, role, mode: "standard", clips: [], transitions: [],
+  locked: false, hidden: false, muted: false, solo: false,
+});
+
 beforeEach(() => {
   useProjectStore.getState().createNewProject("Transition catalog QA");
+  // New projects start with no tracks (Clipchamp); this panel's tests build the classic layout themselves.
+  const project = useProjectStore.getState().project;
+  useProjectStore.setState({
+    project: {
+      ...project,
+      timeline: {
+        ...project.timeline,
+        tracks: [
+          makeTrack("titles", "text", "Titles", "general"),
+          makeTrack("b-roll", "video", "B-roll", "general"),
+          makeTrack("main", "video", "Main", "general"),
+          makeTrack("dialogue", "audio", "Dialogue", "dialogue"),
+          makeTrack("music", "audio", "Music", "music"),
+        ],
+      },
+    },
+  });
   useEditorWorkspaceStore.getState().setTransitionDuration(0.5);
   useUIStore.getState().clearSelection();
 });
