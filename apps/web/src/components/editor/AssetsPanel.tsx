@@ -1,7 +1,4 @@
 import type { ActionExecutorLike } from "../../services/lazy-action-executor";
-import { WorkspaceStockPanel } from "./WorkspaceStockPanel";
-import { RecordingsPanel } from "./RecordingsPanel";
-import { AudioLibraryIcon } from "@/icons/audio-library";
 import { WorkspaceTextPanel } from "./WorkspaceTextPanel";
 import { Button as ShadcnButton, Input, ScrollArea, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@openreel/ui";
 import { MoreHorizontal } from "lucide-react";
@@ -12,11 +9,11 @@ import { WorkspaceSettingsPanel } from "./WorkspaceSettingsPanel";
 import { VoiceOverPanel } from "./inspector/VoiceOverPanel";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { formatMediaFileSize, getMediaFileSize, getMediaLibrarySizeLabel } from "./media-library-size";
+import { formatMediaFileSize, getMediaFileSize } from "./media-library-size";
 import {
   Image as ImageIcon, Film, Music, Plus, Upload, Trash2,
   AlertTriangle,
-  RefreshCw, Sparkles,
+  RefreshCw, Sparkles, LayoutGrid, List,
 } from "@/icons/lucide-compat";
 import {
   BACKGROUND_PRESETS,
@@ -29,7 +26,7 @@ import { useUIStore } from "../../stores/ui-store";
 import { useTimelineStore } from "../../stores/timeline-store";
 import { isPremiereProjectFile, openTimelineFileForImport } from "../../services/timeline-interchange";
 import { isCaptionFileName } from "../../services/caption-file-names";
-import { MEDIA_COLUMNS, RAW_FILE_ACCEPT, groupCinemaDng, interpretedDisplaySize, type MediaItem } from "@openreel/core";
+import { RAW_FILE_ACCEPT, groupCinemaDng, interpretedDisplaySize, type MediaItem } from "@openreel/core";
 import { enqueueImportBatch, takeNextImportBatch, type PendingImportBatch } from "../../services/import-batch-queue";
 import { importCinemaDngSequence, looksLikeCinemaDngFrame } from "../../services/cinemadng-sequence";
 import { AspectRatioMatchDialog } from "./dialogs/AspectRatioMatchDialog";
@@ -37,7 +34,6 @@ import {
   EffectsPanel,
   TransitionsPanel,
 } from "./panels/EffectsTransitionsPanel";
-import { useTtsAudioStore } from "../../stores/tts-store";
 import { toast } from "../../stores/notification-store";
 import { saveFileHandle, saveDirectoryHandle } from "../../services/media-storage";
 import { cn } from "@openreel/ui";
@@ -55,7 +51,6 @@ import { openInSourceMonitor } from "../../services/source-monitor-commands";
 import { useProjectPanelStore } from "../../stores/project-panel-store";
 import { useProjectPanelData } from "./project-panel/useProjectPanelData";
 import { MediaListView } from "./project-panel/MediaListView";
-import { SequencesSection } from "./project-panel/SequencesSection";
 import { MediaGridView } from "./project-panel/MediaGridView";
 import { LabelChip, MediaItemContextMenu, MediaOrganizeItems } from "./project-panel/ProjectPanelMenus";
 import { ProjectPanelBar, ProjectPanelDialogs, useMediaSelectionCount } from "./project-panel/ProjectPanelBar";
@@ -736,8 +731,6 @@ export const AssetsPanel: React.FC = () => {
   const mobileCaptionsOpen = useEditorWorkspaceStore(s => s.mobileCaptionsOpen);
   const [textMounted, setTextMounted] = useState(activeTab === "text" || mobileCaptionsOpen);
   useEffect(() => { if (activeTab === "text" || mobileCaptionsOpen) setTextMounted(true); }, [activeTab, mobileCaptionsOpen]);
-  const setActiveTabRaw = useEditorWorkspaceStore((s) => s.setSection);
-  const [mediaSource, setMediaSource] = useState("project");
   const audioSource = useEditorWorkspaceStore((s) => s.audioSource);
   const setAudioSource = useEditorWorkspaceStore((s) => s.setAudioSource);
   const searchQuery = useProjectPanelStore((s) => s.query);
@@ -750,26 +743,9 @@ export const AssetsPanel: React.FC = () => {
     searchInputRef.current?.select();
   }, [findNonce]);
   const panelView = useProjectPanelStore((s) => s.view);
-  const panelSort = useProjectPanelStore((s) => s.sort);
-  const setPanelSort = useProjectPanelStore((s) => s.setSort);
   const revealNonce = useProjectPanelStore((s) => s.revealNonce);
   const revealMediaId = useProjectPanelStore((s) => s.revealMediaId);
   const mediaSelectionCount = useMediaSelectionCount();
-  const [mediaFilter, setMediaFilter] = useState("all");
-  const ttsHasUnsaved = useTtsAudioStore((s) => s.generatedAudio !== null && !s.isAudioSaved);
-
-  const setActiveTab = useCallback((tab: AssetsTab) => {
-    if (activeTab === "ai" && tab !== "ai" && ttsHasUnsaved) {
-      toast.warning(translateNow("Unsaved audio discarded"), translateNow("Save to media or download next time to keep it."));
-    }
-    setActiveTabRaw(tab);
-  }, [activeTab, ttsHasUnsaved, setActiveTabRaw]);
-
-  const openVoiceOver = () => {
-    setAudioSource("voiceover");
-    setActiveTab("audio");
-  };
-
   const [isDragOver, setIsDragOver] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState("");
@@ -826,7 +802,6 @@ export const AssetsPanel: React.FC = () => {
     updateSettings: state.updateSettings,
     setKieAIItemState: state.setKieAIItemState,
   })));
-  const mediaSizeLabel = useMemo(() => getMediaLibrarySizeLabel(mediaItems), [mediaItems]);
   // Only media-bin selection matters here. A string selector keeps the panel (and its
   // hundreds of thumbnails) out of the render path when a timeline clip is selected.
   const mediaIdSet = useMemo(() => new Set(mediaItems.map((item) => item.id)), [mediaItems]);
@@ -840,7 +815,6 @@ export const AssetsPanel: React.FC = () => {
   const usedMediaIds = useProjectStore(selectUsedMediaIds);
   useEffect(() => {
     if (revealMediaId) {
-      setMediaSource("project");
       // The grid scrolls the revealed tile into view; the list view does it itself.
       requestAnimationFrame(() => {
         document.querySelector(`[data-reveal-id="${CSS.escape(revealMediaId)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -868,9 +842,9 @@ export const AssetsPanel: React.FC = () => {
   const retryTask = useKieAIStore((state) => state.retryTask);
 
   // UI store
-  const { select, startDrag, openModal } = useUIStore(useShallow((state) => ({
+  const { select, startDrag } = useUIStore(useShallow((state) => ({
     select: state.select,
-    startDrag: state.startDrag, openModal: state.openModal,
+    startDrag: state.startDrag,
   })));
 
   // Count missing assets
@@ -878,22 +852,15 @@ export const AssetsPanel: React.FC = () => {
     (item) => item.isPlaceholder,
   ).length, [mediaItems]);
 
-  // The visible slice: current bin (or a library-wide search), the type chips
-  // and the missing toggle, sorted by the chosen column.
+  // The visible slice: current bin (or a library-wide search) and the
+  // missing toggle, sorted by the chosen column.
   const itemFilter = useCallback(
     (item: MediaItem) =>
-      (!showOnlyMissing || !!item.isPlaceholder) && (mediaFilter === "all" || item.type === mediaFilter),
-    [showOnlyMissing, mediaFilter],
+      (!showOnlyMissing || !!item.isPlaceholder),
+    [showOnlyMissing],
   );
   const panelData = useProjectPanelData(itemFilter);
   const filteredItems = panelData.items;
-  const sortOrder: "none" | "asc" | "desc" =
-    panelSort?.column === "name" ? panelSort.direction : "none";
-  const cycleNameSort = useCallback(
-    () => setPanelSort(!panelSort || panelSort.column !== "name" ? { column: "name", direction: "asc" } : panelSort.direction === "asc" ? { column: "name", direction: "desc" } : null),
-    [panelSort, setPanelSort],
-  );
-
   // A batch belongs to the editing session that opened the picker or accepted
   // the drop. Later files and progress cannot spill into a replacement project.
   const handleFileImport: (files: FileList | readonly File[] | null, dropOwner?: MediaOwner) => Promise<void> = useCallback(
@@ -1337,56 +1304,49 @@ export const AssetsPanel: React.FC = () => {
               }
             }}
           >
-            <WorkspaceTabs label="Media sources" value={mediaSource} onChange={(value) => {
-              setMediaSource(value);
-            }} options={[{value:"project",label:<>{t("Project")} {mediaItems.length > 0 && <span className="workspace-count">{mediaItems.length}</span>}</>},{value:"stock",label:t("Stock")},{value:"recordings",label:t("Recordings")}]} />
-            <div className="flex flex-col flex-1 min-h-0" {...workspaceTabPanel("Media sources",mediaSource)}>{mediaSource === "stock" ? <WorkspaceStockPanel backgrounds={BACKGROUND_PRESETS} onImportBackground={handleImportBackground} generatingBackground={generatingBackground} /> : mediaSource === "recordings" ? <RecordingsPanel items={mediaItems} onVoiceOver={openVoiceOver} onRecord={() => openModal("recorder")} onAddToTimeline={(item) => handleAddToTimeline(item)} onOpenInSource={(item) => openInSourceMonitor(item.id)} /> : <>
+            {/* Façon Clipchamp : le panneau Mon média ne montre que les médias
+                du projet — pas d'onglets Médias de stock / Enregistrements. */}
+            <div className="flex flex-col flex-1 min-h-0"><>
             <div className="workspace-media-browser flex flex-col shrink-0">
               <div className="workspace-media-toolbar flex gap-1.5">
                 <label className="workspace-search"><MediaLibraryIcon name="search" /><Input ref={searchInputRef} aria-label={t("Search media")} placeholder={t("Search media")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
-                <ShadcnButton variant="secondary" className="h-[30px] shrink-0 px-2.5 text-[13px] gap-1.5" aria-label={t("Import media")} onClick={triggerFileInput}><MediaLibraryIcon name="import" />{t("Import")}</ShadcnButton>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <ShadcnButton variant="secondary" className="h-[30px] shrink-0 gap-1 px-2 text-xs"><MediaLibraryIcon name="record" />{t("Record")}</ShadcnButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={openVoiceOver}><AudioLibraryIcon name="voiceover" />{t("Record voice-over")}</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => openModal("recorder")}><MediaLibraryIcon name="record-start" />{t("Record screen or camera")}</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
               </div>
-              <div className="workspace-chips">{[["all","All"],["video","Video"],["audio","Audio"],["image","Images"]].map(([value,label]) => <ShadcnButton key={value} variant="ghost" aria-pressed={mediaFilter===value} onClick={() => setMediaFilter(value)}>{t(label)}</ShadcnButton>)}</div>
+              <ShadcnButton variant="outline" className="workspace-import-big" onClick={triggerFileInput}><MediaLibraryIcon name="import" />{t("Import")}</ShadcnButton>
+            </div>
+            <div className="workspace-media-heading">
+              <h2>{t("Project media")}</h2>
+              <div role="group" aria-label={t("View")} className="workspace-media-view-toggle">
+                <ShadcnButton type="button" variant="ghost" size="icon" aria-label={t("Grid view")} aria-pressed={panelView === "grid"} title={t("Grid view")} onClick={() => useProjectPanelStore.getState().setView("grid")}><LayoutGrid size={14} aria-hidden /></ShadcnButton>
+                <ShadcnButton type="button" variant="ghost" size="icon" aria-label={t("List view")} aria-pressed={panelView === "list"} title={t("List view")} onClick={() => useProjectPanelStore.getState().setView("list")}><List size={14} aria-hidden /></ShadcnButton>
+              </div>
             </div>
             <ProjectPanelBar data={panelData} selectionCount={mediaSelectionCount} />
             <ProxyIngestPanel />
-            <SequencesSection
-              data={panelData}
-              trailing={missingAssetsCount > 0 ? (
-                <div className="flex min-w-0 items-center gap-1" data-testid="missing-assets-bar">
-                  <PanelButton
-                    label={t("Show Only Missing Assets")}
-                    onClick={() => setShowOnlyMissing(!showOnlyMissing)}
-                    className={`flex h-5 min-w-0 items-center gap-1 rounded-[4px] border px-1.5 text-[10.5px] font-medium normal-case tracking-normal transition-all ${
-                      showOnlyMissing
-                        ? "bg-yellow-500/10 border-yellow-500 text-yellow-500"
-                        : "bg-background-tertiary border-border text-text-secondary hover:border-yellow-500/50"
-                    }`}
-                  >
-                    <AlertTriangle size={10} className="shrink-0" />
-                    <span>{t("Missing")}</span>
-                    <span className="shrink-0 rounded-full bg-yellow-500 px-1 text-[9.5px] font-bold text-black">{missingAssetsCount}</span>
-                  </PanelButton>
-                  <PanelButton
-                    label={t("Relink from Folder")}
-                    onClick={desktopIngestAvailable() ? () => void relinkFromFolder("full") : handleRelinkFromFolder}
-                    className="flex h-5 min-w-0 items-center gap-1 rounded-[4px] border border-yellow-500/40 bg-yellow-500/5 px-1.5 text-[10.5px] font-medium normal-case tracking-normal text-yellow-500 transition-all hover:bg-yellow-500/15"
-                  >
-                    <RefreshCw size={10} className="shrink-0" />
-                    <span>{t("Relink")}</span>
-                  </PanelButton>
-                </div>
-              ) : null}
-            />
+            {missingAssetsCount > 0 && (
+              <div className="flex min-w-0 items-center gap-1 px-[10px] pb-1.5" data-testid="missing-assets-bar">
+                <PanelButton
+                  label={t("Show Only Missing Assets")}
+                  onClick={() => setShowOnlyMissing(!showOnlyMissing)}
+                  className={`flex h-5 min-w-0 items-center gap-1 rounded-[4px] border px-1.5 text-[10.5px] font-medium normal-case tracking-normal transition-all ${
+                    showOnlyMissing
+                      ? "bg-yellow-500/10 border-yellow-500 text-yellow-500"
+                      : "bg-background-tertiary border-border text-text-secondary hover:border-yellow-500/50"
+                  }`}
+                >
+                  <AlertTriangle size={10} className="shrink-0" />
+                  <span>{t("Missing")}</span>
+                  <span className="shrink-0 rounded-full bg-yellow-500 px-1 text-[9.5px] font-bold text-black">{missingAssetsCount}</span>
+                </PanelButton>
+                <PanelButton
+                  label={t("Relink from Folder")}
+                  onClick={desktopIngestAvailable() ? () => void relinkFromFolder("full") : handleRelinkFromFolder}
+                  className="flex h-5 min-w-0 items-center gap-1 rounded-[4px] border border-yellow-500/40 bg-yellow-500/5 px-1.5 text-[10.5px] font-medium normal-case tracking-normal text-yellow-500 transition-all hover:bg-yellow-500/15"
+                >
+                  <RefreshCw size={10} className="shrink-0" />
+                  <span>{t("Relink")}</span>
+                </PanelButton>
+              </div>
+            )}
 
             {panelView === "list" && mediaItems.length > 0 ? (
               <div
@@ -1398,7 +1358,7 @@ export const AssetsPanel: React.FC = () => {
               >
                 {filteredItems.length === 0 && panelData.visibleBins.length === 0 ? (
                   <div className="flex flex-1 items-center justify-center text-[12px] text-fg-muted">
-                    {panelData.searching || mediaFilter !== "all" || showOnlyMissing ? t("No matching media") : t("This bin is empty")}
+                    {panelData.searching || showOnlyMissing ? t("No matching media") : t("This bin is empty")}
                   </div>
                 ) : (
                   <MediaListView
@@ -1471,15 +1431,9 @@ export const AssetsPanel: React.FC = () => {
                 {filteredItems.length === 0 && panelData.visibleBins.length === 0 ? (
                   <>
                     <ShadcnButton variant="ghost" onClick={triggerFileInput} className="workspace-empty-bin w-full h-auto whitespace-normal" aria-label={t("Import Media")}>
-                      <span><MediaLibraryIcon name="empty-upload" /></span><strong>{mediaItems.length ? (panelData.searching || mediaFilter !== "all" || showOnlyMissing ? t("No matching media") : t("This bin is empty")) : t("Drop video, audio or images")}</strong>
+                      <span><MediaLibraryIcon name="empty-upload" /></span><strong>{mediaItems.length ? (panelData.searching || showOnlyMissing ? t("No matching media") : t("This bin is empty")) : t("Drop video, audio or images")}</strong>
                       <p>{t("MP4, MOV, WebM, MP3, WAV, PNG, JPG")}<br />{t("Files stay on your device")}</p>
                     </ShadcnButton>
-                    {!mediaItems.length && <div className="workspace-other-starts">
-                      <h3>{t("OTHER WAYS TO START")}</h3>
-                      <ShadcnButton variant="secondary" className="workspace-start-link" onClick={() => openModal("recorder")}><span className="workspace-start-icon"><MediaLibraryIcon name="record-start" /></span><span>{t("Record screen or camera")}<small>{t("Webcam, screen, or both")}</small></span></ShadcnButton>
-                      <ShadcnButton variant="secondary" className="workspace-start-link" onClick={() => setMediaSource("stock")}><span className="workspace-start-icon"><MediaLibraryIcon name="stock-start" /></span><span>{t("Browse stock footage")}<small>{t("Free clips, music and SFX")}</small></span></ShadcnButton>
-                      <ShadcnButton variant="secondary" className="workspace-start-link" onClick={() => setActiveTab("recipes")}><span className="workspace-start-icon"><MediaLibraryIcon name="recipe-start" /></span><span>{t("Start from a recipe")}<small>{t("Podcast clip, montage, explainer")}</small></span></ShadcnButton>
-                    </div>}
                   </>
                 ) : null}
 
@@ -1493,18 +1447,10 @@ export const AssetsPanel: React.FC = () => {
               </div>
             </ScrollArea>
             )}
-            <div className="workspace-panel-footer">
-              <span>
-                {mediaItems.length === 0 ? t("No media yet") : (mediaItems.length === 1 ? t("1 item") : t("{count} items", { count: mediaItems.length }))}
-                {mediaItems.length > 0 && mediaSizeLabel && ` · ${mediaSizeLabel}`}
-              </span>
-              <ShadcnButton variant="ghost" className="p-0 h-auto text-[11px] text-fg-muted" aria-label={t("Sort media")} onClick={cycleNameSort}>
-                {panelSort && panelSort.column !== "name"
-                  ? t("Sort: {column} {direction}", { column: t(MEDIA_COLUMNS.find(({ id }) => id === panelSort.column)?.title ?? panelSort.column), direction: panelSort.direction === "asc" ? "↑" : "↓" })
-                  : t("Sort: {order} ▾", { order: sortOrder === "none" ? t("Recent") : sortOrder === "asc" ? "A–Z" : "Z–A" })}
-              </ShadcnButton>
+            <div className="workspace-panel-footer workspace-media-help">
+              <span>{t("Drag and drop files here or click Import to add videos, images and audio.")}</span>
             </div>
-            </>}</div>
+            </></div>
           </div>
         );
       case "settings":
