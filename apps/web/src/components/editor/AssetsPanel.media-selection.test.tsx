@@ -58,10 +58,10 @@ describe("asset selection and insertion", () => {
     }
     act(() => useTimelineStore.getState().setPlayheadPosition(9.25));
     expect(commits).not.toHaveBeenCalled();
-    // Double-click previews the media big in the Program preview (a
+    // Single-click previews the media big in the Program preview (a
     // temporary media check); it does not touch the timeline and does not
     // open the Source monitor.
-    fireEvent.doubleClick(view.getByRole("button", { name: "Select media Asset 0" }));
+    fireEvent.click(view.getByRole("button", { name: "Select media Asset 0" }));
     expect(insert).not.toHaveBeenCalled();
     expect(useMediaCheckStore.getState().mediaId).toBe("asset-0");
     expect(useSourceMonitorStore.getState()).toMatchObject({ tab: "program", mediaId: null });
@@ -71,5 +71,17 @@ describe("asset selection and insertion", () => {
     expect(insert).toHaveBeenCalledWith("asset-0", undefined, 9.25);
     fireEvent.click(view.getByRole("button", { name: "Select media Asset 1" }));
     expect(commits).toHaveBeenCalled();
+  });
+
+  it("opens the preview on a plain click but not on a modifier-click", async () => {
+    const view = render(<AssetsPanel />);
+    fireEvent.click(view.getByRole("button", { name: "Select media First video" }));
+    expect(useMediaCheckStore.getState().mediaId).toBe("video-0");
+    // Ctrl-click only extends the selection: the preview stays on the first item.
+    fireEvent.click(view.getByRole("button", { name: "Select media Second video" }), { ctrlKey: true });
+    expect(useMediaCheckStore.getState().mediaId).toBe("video-0");
+    expect(useUIStore.getState().getSelectedClipIds()).toEqual(
+      expect.arrayContaining(["video-0", "video-1"]),
+    );
   });
 });

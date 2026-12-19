@@ -62,3 +62,5 @@
 .mobile-project-home[data-platform="android"] .mobile-project-nav > .is-active > span { background: #1e3a30; color: #c4f5e2; }
 [data-theme="light"] .mobile-project-home { --mobile-bg: #f7f8fa; --mobile-panel: #fff; --mobile-border: #dedfe3; --mobile-fg: #17181b; --mobile-muted: #60646d; }
 [data-theme="light"] .mobile-project-nav { background: #f1f2f5; border-color: #dedfe3; }
+[data-theme="dark"] .mobile-project-home { --mobile-bg: #16171b; --mobile-panel: #1e1f24; --mobile-border: #2e2f36; --mobile-fg: #f4f4f5; --mobile-muted: #9a9da6; }
+[data-theme="dark"] .mobile-project-nav { background: #16171b; border-color: #2e2f36; }

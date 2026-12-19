@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ============================================================
-   OpenReel Editor — v2 design tokens (light, violet / Clipchamp)
+   OpenReel Editor — v2 design tokens (dark by default, violet / Clipchamp)
    All values are CSS variables. Components use Tailwind utilities
    that map to these via tailwind.config.js.
    ============================================================ */
@@ -31,8 +31,51 @@
     --toolnav-h: 64px;
   }
 
-  /* light theme — Claude Design "Editor" mock (violet brand accent, Inter) */
+  /* dark theme by default — Clipchamp style (dark editor, violet accent).
+     :root carries the dark values so the first paint is already dark. */
   :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --control-bg: #2a2a30;
+    --text-button-bg: var(--bg-2);
+    --bg: #1e1e22;            /* window / app background */
+    --bg-1: #26262b;          /* cards & elevated surfaces */
+    --bg-2: #2e2e34;          /* recessed insets, pills, search fields */
+    --bg-3: #38383f;          /* segmented-control track */
+    --bg-elev: #2b2b31;
+    --border: #3a3a42;        /* card / input borders */
+    --border-strong: #52525c;
+    --fg: #f4f4f5;            /* primary text */
+    --fg-2: #d4d4d8;          /* secondary text */
+    --fg-3: #a1a1aa;          /* tertiary / labels */
+    --fg-muted: #9a9aa2;      /* muted / placeholder */
+    --hover: #2e2e34;
+    --selected: #2f2a4a;      /* violet-soft selected state */
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+    --track-bg: #232328;
+    --tl-bg: #26262b;
+    --waveform: #8cc79a;
+    /* preview stage: dark cinema stage in the dark theme */
+    --stage-bg: #101012;
+    --screen-bg: #000000;
+
+    /* accent (brand violet #7c3aed — Clipchamp style) */
+    --accent: #7c3aed;
+    --accent-strong: #8b5cf6;
+    --accent-soft: #2f2a4a;
+    --accent-fg: #ffffff;
+    --accent-glow: rgba(124, 58, 237, 0.45);
+
+    /* clip palette */
+    --c-video: #6a9bd8;
+    --c-text: #e8a44a;
+    --c-audio: #8cc79a;
+    --c-music: #14b8a6;
+  }
+
+  /* light theme (opt-in) — Claude Design "Editor" mock (violet brand accent, Inter) */
   [data-theme="light"] {
     color-scheme: light;
     --control-bg: #f7f7f9;
@@ -75,7 +118,6 @@
     --c-music: #14b8a6;
   }
 
-  /* Thème clair uniquement, façon Clipchamp : le bloc sombre a été retiré. */
   [data-density="compact"] {
     --d-text: 12px;
     --d-text-sm: 10.5px;
@@ -89,7 +131,32 @@
      (DropdownMenu, Tooltip, Dialog, etc.) keep working until they
      migrate to the new tokens. */
   :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --background: 240 7% 12%;
+    --foreground: 0 0% 96%;
+    --card: 240 6% 15%;
+    --card-foreground: 0 0% 96%;
+    --popover: 240 6% 15%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 262 83% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 18%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 240 5% 18%;
+    --muted-foreground: 240 5% 65%;
+    --accent-hsl: 240 5% 18%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --input: 240 5% 22%;
+    --ring: 262 83% 66%;
+    --radius: 0.625rem;
+  }
+
+  /* light theme (opt-in) */
   [data-theme="light"] {
+    color-scheme: light;
     --background: 0 0% 100%;
     --foreground: 240 10% 4%;
     --card: 0 0% 100%;
@@ -111,7 +178,6 @@
     --radius: 0.625rem;
   }
 
-  /* Thème clair uniquement, façon Clipchamp : le bloc sombre a été retiré. */
   html,
   body {
     margin: 0;

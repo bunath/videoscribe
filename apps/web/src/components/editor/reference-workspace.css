@@ -24,9 +24,56 @@
   --c-audio-waveform: #62d6a6;
   --c-music-waveform: #e8be62;
 }
-/* light theme — violet accent, Clipchamp style.
-   This file is imported after index.css, so these values win on ties. */
+/* dark theme by default — violet accent, Clipchamp style.
+   This file is imported after index.css, so these values win on ties.
+   :root carries the dark values so the first paint is already dark. */
 :root,
+[data-theme="dark"] {
+  --bg: #1e1e22;
+  --bg-1: #26262b;
+  --bg-2: #2e2e34;
+  --bg-3: #38383f;
+  --bg-elev: #2b2b31;
+  --border: #3a3a42;
+  --border-strong: #52525c;
+  --fg: #f4f4f5;
+  --fg-2: #d4d4d8;
+  --fg-3: #a1a1aa;
+  --fg-muted: #9a9aa2;
+  --hover: #2e2e34;
+  --selected: #2f2a4a;
+  --track-bg: #232328;
+  --tl-bg: #26262b;
+  --stage-bg: #101012;
+  --screen-bg: #000000;
+  --accent: #7c3aed;
+  --accent-strong: #8b5cf6;
+  --accent-soft: #2f2a4a;
+  --accent-fg: #ffffff;
+  --accent-glow: rgba(124, 58, 237, 0.45);
+  --background: 240 7% 12%;
+  --foreground: 0 0% 96%;
+  --card: 240 6% 15%;
+  --card-foreground: 0 0% 96%;
+  --popover: 240 6% 15%;
+  --popover-foreground: 0 0% 96%;
+  --primary: 262 83% 66%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5% 18%;
+  --secondary-foreground: 0 0% 96%;
+  --muted: 240 5% 18%;
+  --muted-foreground: 240 5% 65%;
+  --input: 240 5% 22%;
+  --ai-selected-bg: #2e2a45;
+  --ai-selected-fg: #c4b5fd;
+  --chip-selected-bg: #2f2a4a;
+  --control-bg: #2a2a30;
+  --text-button-bg: #2e2e34;
+  --ring: 262 83% 66%;
+  --radius: 0.5rem;
+  color-scheme: dark;
+}
+/* light theme (opt-in) — violet accent, Clipchamp style. */
 [data-theme="light"] {
   --bg: #f4f4f6;
   --bg-1: #ffffff;

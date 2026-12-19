@@ -26,6 +26,7 @@ import { normalizeClipLoudness, NormalizeLockedTrackError } from "../../../servi
 import { setQuickAudioDucking } from "../../../services/quick-audio-ducking";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { Volume2, VolumeX } from "@/icons/lucide-compat";
 const presets: Record<string, EQBand[]> = {
   flat: [
     { type: "lowshelf", frequency: 100, gain: 0, q: 0.7 },
@@ -145,12 +146,46 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
     .flatMap((t) => t.clips)
     .find((c) => c.id === clipId);
   const queue = useRef(Promise.resolve());
+  const lastNonZeroVolumeRef = useRef(1);
   const [enhancing, setEnhancing] = useState<string | null>(null);
+  const [separating, setSeparating] = useState(false);
   const [loudnessTarget, setLoudnessTarget] = useState<string>("-14");
   const [customLufs, setCustomLufs] = useState(-14);
   const [normalizeStatus, setNormalizeStatus] = useState<string | null>(null);
   if (!clip) return null;
   const audioTarget = resolveAudibleAudioTarget(clip, project.timeline) ?? clip;
+  // Clipchamp's Audio panel detaches a video clip's audio onto its own audio
+  // track (the video is muted). The engine action already exists; this panel
+  // is where the user reaches it.
+  const mediaItem = project.mediaLibrary.items.find((m) => m.id === clip.mediaId);
+  const clipTrack = project.timeline.tracks.find((tr) => tr.id === clip.trackId);
+  const isVideoWithAudio =
+    mediaItem?.type === "video" &&
+    (mediaItem.metadata.hasAudio || (mediaItem.metadata.channels ?? 0) > 0);
+  const alreadySeparated = project.timeline.tracks.some((tr) =>
+    tr.clips.some(
+      (c) =>
+        (c.metadata?.separatedFromClipId === clip.id ||
+          c.metadata?.separatedFromClipId ===
+            (clip.metadata?.splitSourceClipId ?? clip.id)) &&
+        Math.abs(c.startTime - clip.startTime) < 0.01 &&
+        Math.abs(c.inPoint - clip.inPoint) < 0.01,
+    ),
+  );
+  const handleDetachAudio = async () => {
+    if (separating) return;
+    setSeparating(true);
+    try {
+      const result = await useProjectStore.getState().separateAudio(clipId);
+      if (!result.success)
+        toast.error(
+          t("Detach audio"),
+          result.error?.message ?? t("The audio could not be detached."),
+        );
+    } finally {
+      setSeparating(false);
+    }
+  };
   const openEnhancement = (sectionId: string) => {
     if (audioTarget.id !== clipId)
       useUIStore
@@ -294,7 +329,25 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
       0.001,
       clip.volume,
     )[0]?.value ?? clip.volume;
-  const gain = volume > 0 ? 20 * Math.log10(volume) : -60;
+  // Clipchamp shows volume as a percentage (100 % = unity gain); the stored
+  // value stays a linear gain (0–4), so a clip boosted by loudness
+  // normalisation can read above 100 % until the control is touched again.
+  const volumePercent = Math.round(volume * 100);
+  const setVolumeValue = (nextVolume: number) => {
+    if (nextVolume > 0) lastNonZeroVolumeRef.current = nextVolume;
+    if (volumePoints.length)
+      update("audio/addAutomation", {
+        points: [
+          ...volumePoints.filter(
+            (point) => Math.abs(point.time - localTime) >= 0.01,
+          ),
+          { time: localTime, value: nextVolume },
+        ].sort((a, b) => a.time - b.time),
+      });
+    else update("audio/setVolume", { volume: nextVolume });
+  };
+  const toggleMute = () =>
+    setVolumeValue(volume > 0 ? 0 : lastNonZeroVolumeRef.current);
   const panEffect = clip.audioEffects.find((e) => e.type === "pan");
   const pan =
     panEffect?.enabled === false ? 0 : Number(panEffect?.params.value ?? 0);
@@ -305,24 +358,12 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
   const rows = [
     {
       label: "Volume",
-      value: gain,
-      min: -60,
-      max: 12,
-      step: 0.1,
-      unit: "dB",
-      onChange: (value: number) => {
-        const volume = value <= -60 ? 0 : Math.pow(10, value / 20);
-        if (volumePoints.length)
-          update("audio/addAutomation", {
-            points: [
-              ...volumePoints.filter(
-                (point) => Math.abs(point.time - localTime) >= 0.01,
-              ),
-              { time: localTime, value: volume },
-            ].sort((a, b) => a.time - b.time),
-          });
-        else update("audio/setVolume", { volume });
-      },
+      value: volumePercent,
+      min: 0,
+      max: 100,
+      step: 1,
+      unit: "%",
+      onChange: (percent: number) => setVolumeValue(percent / 100),
     },
     {
       label: "Pan",
@@ -374,37 +415,53 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
               max={row.max}
               step={row.step}
               unit={row.unit}
-              displayPrecision={row.unit === "s" ? 1 : 3}
+              displayPrecision={row.unit === "%" ? 0 : row.unit === "s" ? 1 : 3}
               fixedPrecision={row.unit === "s"}
               displayText={row.label === "Pan" && row.value === 0 ? "C" : undefined}
               onChange={row.onChange}
             />
             {row.label === "Volume" ? (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className={`workspace-keyframe ${pointAtPlayhead ? "is-set" : ""}`}
-                aria-label={pointAtPlayhead ? t("Remove volume keyframe") : t("Add volume keyframe")}
-                aria-pressed={!!pointAtPlayhead}
-                disabled={
-                  playhead < clip.startTime ||
-                  playhead > clip.startTime + clip.duration
-                }
-                onClick={() =>
-                  update("audio/addAutomation", {
-                    points: pointAtPlayhead
-                      ? volumePoints.filter(
-                          (point) => point !== pointAtPlayhead,
-                        )
-                      : [
-                          ...volumePoints,
-                          { time: localTime, value: volume },
-                        ].sort((a, b) => a.time - b.time),
-                  })
-                }
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill={pointAtPlayhead ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z" /></svg>
-              </Button>
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="workspace-mute"
+                  aria-label={volume > 0 ? t("Mute") : t("Unmute")}
+                  aria-pressed={volume <= 0}
+                  onClick={toggleMute}
+                >
+                  {volume > 0 ? (
+                    <Volume2 size={14} aria-hidden />
+                  ) : (
+                    <VolumeX size={14} aria-hidden />
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className={`workspace-keyframe ${pointAtPlayhead ? "is-set" : ""}`}
+                  aria-label={pointAtPlayhead ? t("Remove volume keyframe") : t("Add volume keyframe")}
+                  aria-pressed={!!pointAtPlayhead}
+                  disabled={
+                    playhead < clip.startTime ||
+                    playhead > clip.startTime + clip.duration
+                  }
+                  onClick={() =>
+                    update("audio/addAutomation", {
+                      points: pointAtPlayhead
+                        ? volumePoints.filter(
+                            (point) => point !== pointAtPlayhead,
+                          )
+                        : [
+                            ...volumePoints,
+                            { time: localTime, value: volume },
+                          ].sort((a, b) => a.time - b.time),
+                    })
+                  }
+                >
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill={pointAtPlayhead ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z" /></svg>
+                </Button>
+              </>
             ) : (
               <Button
                 variant="ghost"
@@ -419,6 +476,17 @@ export function PrimaryAudioProperties({ clipId }: { clipId: string }) {
           </div>
         ))}
       </div>
+      {isVideoWithAudio && (
+        <div className="workspace-audio-property workspace-detach-audio">
+          <Button
+            variant="outline"
+            disabled={alreadySeparated || separating || clipTrack?.locked}
+            onClick={() => void handleDetachAudio()}
+          >
+            {separating ? t("Separating audio…") : t("Detach audio")}
+          </Button>
+        </div>
+      )}
       <div className="workspace-audio-separator" role="separator" />
       <section>
         <div className="workspace-eq-heading">

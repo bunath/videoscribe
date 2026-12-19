@@ -1,11 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-// Façon Clipchamp : thème clair uniquement. Le thème sombre OpenReel a été
-// retiré : un ancien réglage "dark" ou "auto" persisté en localStorage ne
-// doit plus jamais remettre l'éditeur en sombre. L'interface garde la même
-// forme (mode / setMode / toggleTheme) pour ne rien casser côté réglages,
-// mais tout choix est ramené au clair.
+// Façon Clipchamp : l'éditeur est sombre par défaut. Le thème clair reste
+// accessible en option via setMode("light") / toggleTheme, et un réglage
+// persisté (clair explicite, sombre ou auto) est respecté tel quel.
 type ThemeMode = "light" | "dark" | "auto";
 
 interface ThemeState {
@@ -15,38 +13,48 @@ interface ThemeState {
   toggleTheme: () => void;
 }
 
-const applyLightTheme = (): void => {
+const resolveIsDark = (mode: ThemeMode): boolean => {
+  if (mode === "dark") return true;
+  if (mode === "light") return false;
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
+};
+
+const applyTheme = (isDark: boolean): void => {
   if (typeof window === "undefined") return;
-  document.documentElement.classList.remove("dark");
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.classList.toggle("dark", isDark);
+  document.documentElement.dataset.theme = isDark ? "dark" : "light";
 };
 
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
-      mode: "light",
-      isDark: false,
+      mode: "dark",
+      isDark: true,
 
-      setMode: () => {
-        set({ mode: "light", isDark: false });
-        applyLightTheme();
+      setMode: (mode) => {
+        const isDark = resolveIsDark(mode);
+        set({ mode, isDark });
+        applyTheme(isDark);
       },
 
       toggleTheme: () => {
-        set({ mode: "light", isDark: false });
-        applyLightTheme();
+        const isDark = !useThemeStore.getState().isDark;
+        set({ mode: isDark ? "dark" : "light", isDark });
+        applyTheme(isDark);
       },
     }),
     {
       name: "openreel-theme",
       onRehydrateStorage: () => (state) => {
         if (state) {
-          // Écrase l'ancienne valeur persistée ("dark" / "auto") : l'état en
-          // mémoire est forcé au clair, puis ré-écrit tel quel en storage.
-          state.mode = "light";
-          state.isDark = false;
-          applyLightTheme();
-          useThemeStore.setState({ mode: "light", isDark: false });
+          // Respecte le réglage persisté ; seul le défaut a changé (sombre).
+          const isDark = resolveIsDark(state.mode);
+          applyTheme(isDark);
+          useThemeStore.setState({ mode: state.mode, isDark });
         }
       },
     },
@@ -54,5 +62,5 @@ export const useThemeStore = create<ThemeState>()(
 );
 
 if (typeof window !== "undefined") {
-  applyLightTheme();
+  applyTheme(useThemeStore.getState().isDark);
 }

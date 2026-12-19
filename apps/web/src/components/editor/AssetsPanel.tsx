@@ -285,7 +285,8 @@ const MediaThumbnail: React.FC<{
   onReplace: () => void;
   onDragStart: (e: React.DragEvent) => void;
   onAddToTimeline: () => void;
-  /** Double-click / Enter: preview the item big in the Program monitor. */
+  /** Single-click / Enter: preview the item big in the Program monitor.
+   * Modifier-clicks (Ctrl/Cmd/Shift) only change the selection. */
   onOpenInSource: () => void;
   onKieAI?: () => void;
   onRetryKieAI?: () => void;
@@ -366,8 +367,7 @@ const MediaThumbnail: React.FC<{
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
         draggable
         onDragStart={onDragStart}
-        onClick={onSelect}
-        onDoubleClick={(e) => { e.stopPropagation(); onOpenInSource(); }}
+        onClick={(e) => { onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={`flex items-center gap-3 px-2 py-1.5 rounded-lg border-2 cursor-pointer transition-all group ${borderClass}`}
@@ -493,11 +493,7 @@ const MediaThumbnail: React.FC<{
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
         draggable
         onDragStart={onDragStart}
-        onClick={onSelect}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          onOpenInSource();
-        }}
+        onClick={(e) => { onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={`workspace-media-thumbnail bg-bg-2 border relative group cursor-pointer transition-all overflow-hidden ${borderClass}`}
@@ -1176,10 +1172,10 @@ export const AssetsPanel: React.FC = () => {
     await addMediaToTimeline(itemToAdd);
   }, [aspectRatioDialogData, addMediaToTimeline]);
 
-  // Double-click / Enter: show the item big in the Program preview so it
+  // Single-click / Enter: show the item big in the Program preview so it
   // can be checked before adding it to the timeline. This is a temporary
-  // "media check", not the Source monitor: a single click only selects the
-  // item (the preview stays on the timeline), and any playhead move or
+  // "media check", not the Source monitor: the "+" button never touches it,
+  // modifier-clicks only change the selection, and any playhead move or
   // playback start returns the preview to the timeline.
   const handlePreviewMedia = useCallback((id: string) => {
     useMediaCheckStore.getState().open(id);

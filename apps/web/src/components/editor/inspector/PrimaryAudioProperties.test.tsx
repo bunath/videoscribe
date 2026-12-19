@@ -13,6 +13,17 @@ import { useProjectStore } from "../../../stores/project-store";
 import { useTimelineStore } from "../../../stores/timeline-store";
 import { useInspectorNavigationStore } from "../../../stores/inspector-navigation-store";
 import { useUIStore } from "../../../stores/ui-store";
+import { extractAudioTracks } from "../../../services/separate-audio";
+
+vi.mock("../../../services/separate-audio", () => ({ extractAudioTracks: vi.fn() }));
+vi.mock("../../../services/media-storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../services/media-storage")>();
+  return {
+    ...actual,
+    saveMediaBlob: vi.fn().mockResolvedValue(undefined),
+    deleteMediaBlob: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 // A stand-in for the offline mixdown renderer: a stereo 1 kHz sine at -26 dBFS,
 // which measures -26.0 LUFS (EBU Tech 3341 case 1 shape), scaled by clip volume.
@@ -115,7 +126,7 @@ describe("primary audio properties", () => {
     expect(current()).toEqual(changed);
   });
 
-  it("persists frame-positioned volume automation, edits it in dB, and undoes the edit", async () => {
+  it("persists frame-positioned volume automation, edits it in percent, and undoes the edit", async () => {
     render(<PrimaryAudioProperties clipId="music" />);
     fireEvent.click(
       screen.getByRole("button", { name: "Add volume keyframe" }),
@@ -124,12 +135,10 @@ describe("primary audio properties", () => {
       expect(current().automation?.volume).toEqual([{ time: 2, value: 1 }]),
     );
     const field = screen.getByRole("spinbutton", { name: "Volume value" });
-    fireEvent.change(field, { target: { value: "-12" } });
+    fireEvent.change(field, { target: { value: "50" } });
     fireEvent.blur(field);
     await waitFor(() =>
-      expect(current().automation?.volume?.[0].value).toBeCloseTo(
-        Math.pow(10, -12 / 20),
-      ),
+      expect(current().automation?.volume?.[0].value).toBeCloseTo(0.5),
     );
     expect(current().volume).toBe(1);
     await act(async () => {
@@ -144,16 +153,24 @@ describe("primary audio properties", () => {
   it("does not create automation for a static level edit or allow a keyframe outside the clip", async () => {
     render(<PrimaryAudioProperties clipId="music" />);
     const field = screen.getByRole("spinbutton", { name: "Volume value" });
-    fireEvent.change(field, { target: { value: "-6" } });
+    fireEvent.change(field, { target: { value: "25" } });
     fireEvent.blur(field);
     await waitFor(() =>
-      expect(current().volume).toBeCloseTo(Math.pow(10, -6 / 20)),
+      expect(current().volume).toBeCloseTo(0.25),
     );
     expect(current().automation?.volume).toBeUndefined();
     act(() => useTimelineStore.getState().seekTo(0));
     expect(
       screen.getByRole("button", { name: "Add volume keyframe" }),
     ).toBeDisabled();
+  });
+
+  it("mutes the clip volume and restores the previous level", async () => {
+    render(<PrimaryAudioProperties clipId="music" />);
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    await waitFor(() => expect(current().volume).toBe(0));
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    await waitFor(() => expect(current().volume).toBe(1));
   });
 
   it("undoes a held-key volume automation adjustment in one step and keeps the next edit separate", async () => {
@@ -275,5 +292,74 @@ describe("primary audio properties", () => {
       await useProjectStore.getState().undo();
     });
     expect(current().audioEffects).toEqual([]);
+  });
+
+  it("detaches a video clip's audio onto its own audio track and mutes the video", async () => {
+    vi.mocked(extractAudioTracks).mockImplementation(async (media) => [
+      {
+        ...media,
+        id: "extracted-audio-0",
+        name: "Audio 1.wav",
+        type: "audio" as const,
+        blob: new Blob(["stream-0"], { type: "audio/wav" }),
+        metadata: { ...media.metadata, hasVideo: false, hasAudio: true, audioTrackCount: 1 },
+        waveformData: new Float32Array([0.5]),
+      },
+    ]);
+    const project = useProjectStore.getState().project;
+    const videoMedia = {
+      id: "video-media",
+      name: "clip.mp4",
+      type: "video" as const,
+      fileHandle: null,
+      blob: null,
+      thumbnailUrl: null,
+      waveformData: null,
+      metadata: {
+        duration: 10, width: 1920, height: 1080, frameRate: 30, codec: "h264",
+        sampleRate: 48000, channels: 2, fileSize: 1000, audioTrackCount: 1,
+      },
+    };
+    const videoClip = {
+      ...clip,
+      id: "video",
+      trackId: "main",
+      mediaId: "video-media",
+      startTime: 0,
+      outPoint: 10,
+    };
+    useProjectStore.setState({
+      project: {
+        ...project,
+        mediaLibrary: { items: [videoMedia] },
+        timeline: {
+          ...project.timeline,
+          tracks: [
+            {
+              id: "main",
+              type: "video",
+              name: "Main",
+              clips: [videoClip],
+              transitions: [],
+              locked: false,
+              hidden: false,
+              muted: false,
+              solo: false,
+            },
+          ],
+        },
+      },
+    });
+    render(<PrimaryAudioProperties clipId="video" />);
+    fireEvent.click(screen.getByRole("button", { name: "Detach audio" }));
+    await waitFor(() =>
+      expect(useProjectStore.getState().getClip("video")?.volume).toBe(0),
+    );
+    const separated = useProjectStore.getState().project.timeline.tracks
+      .flatMap((track) => track.clips)
+      .filter((c) => c.metadata?.separatedFromClipId === "video");
+    expect(separated).toHaveLength(1);
+    expect(separated[0].mediaId).toBe("extracted-audio-0");
+    expect(screen.getByRole("button", { name: "Detach audio" })).toBeDisabled();
   });
 });

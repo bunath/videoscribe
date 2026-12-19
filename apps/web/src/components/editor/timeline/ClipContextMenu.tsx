@@ -155,6 +155,19 @@ export function ClipContextMenu({
     mediaItem?.metadata?.channels &&
     mediaItem.metadata.channels > 0;
 
+  // Same predicate as the store's separateAudio guard: a linked audio clip
+  // already exists for this video clip at the same position.
+  const alreadySeparated = project.timeline.tracks.some((tr) =>
+    tr.clips.some(
+      (c) =>
+        (c.metadata?.separatedFromClipId === clip.id ||
+          c.metadata?.separatedFromClipId ===
+            (clip.metadata?.splitSourceClipId ?? clip.id)) &&
+        Math.abs(c.startTime - clip.startTime) < 0.01 &&
+        Math.abs(c.inPoint - clip.inPoint) < 0.01,
+    ),
+  );
+
   const splitEditFrames = useEditorWorkspaceStore((state) => state.splitEditFrames);
   const hasLinkedPartner = React.useMemo(
     () => findLinkedPartners(clip, project.timeline.tracks).length > 0,
@@ -234,6 +247,17 @@ export function ClipContextMenu({
     useSceneDetectionDialogStore.getState().open(clip.id);
   };
 
+  const handleDetachAudio = async () => {
+    if (!canAct(true)) return;
+    onClose?.();
+    const result = await useProjectStore.getState().separateAudio(clip.id);
+    if (!result.success)
+      toast.warning(
+        t("Detach audio"),
+        result.error?.message ?? t("The audio could not be detached."),
+      );
+  };
+
   const getClipTypeLabel = () => {
     if (isVideo) return "Video Clip";
     if (isAudio) return "Audio Clip";
@@ -310,6 +334,7 @@ export function ClipContextMenu({
         </ContextMenuSubContent>
       </ContextMenuSub>
       {(isVideo || isAudio) && <ContextMenuItem data-testid="clip-make-subclip" onSelect={() => { void makeSubclipFromClip(clip.id).then((outcome) => { if (!outcome.success) toast.warning(t("Make Subclip"), outcome.message); else toast.info(t("Make Subclip"), outcome.message); }); onClose?.(); }}><Scissors size={14} aria-hidden />{t("Make Subclip")}</ContextMenuItem>}
+      {isVideoWithAudio && <ContextMenuItem data-testid="clip-detach-audio" disabled={editingDisabled || alreadySeparated} onSelect={() => void handleDetachAudio()}><Volume2 size={14} aria-hidden />{t("Detach audio")}</ContextMenuItem>}
       {(isVideo || isImage || isAudio) && <>
         <ContextMenuSeparator />
         <ContextMenuLabel className="text-xs">{isAudio ? t("Audio") : t("Effects")}</ContextMenuLabel>

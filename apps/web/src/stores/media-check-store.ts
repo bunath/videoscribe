@@ -4,7 +4,7 @@ import { create } from "zustand";
  * Temporary "check this media" preview.
  *
  * The Program preview normally shows only the timeline frame under the
- * playhead. Double-clicking a media tile in Mon média (or Enter / the
+ * playhead. Single-clicking a media tile in Mon média (or Enter / the
  * context menu) opens that media big in the preview so it can be checked
  * before adding it to the timeline. It is NOT a source monitor: there is no
  * separate monitor, no In/Out marks, no insert/overwrite — just the media,
