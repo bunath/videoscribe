@@ -25,7 +25,7 @@ import { toast } from "./stores/notification-store";
 import { useSceneDetectionDialogStore } from "./stores/scene-detection-dialog-store";
 import { translateNow } from "@openreel/i18n/translate";
 import { isScribeEmbedded } from "./scribe-embed";
-import { createScribePackage, importScribePackage } from "./services/scribe-package";
+import { createScribePackage, importScribePackage, resolveScribePackageMedia } from "./services/scribe-package";
 
 // Génération IA retirée (refonte Clipchamp : pas d'IA du tout) : le poller
 // KieAI n'est plus monté.
@@ -352,17 +352,49 @@ function App() {
         let validUrl: URL;
         try { validUrl = new URL(message.url); } catch { return; }
         if (validUrl.protocol !== "https:" && validUrl.protocol !== "http:") return;
+        const mediaId = message.mediaId;
+        const url = validUrl.toString();
+        // Record the URL now; the bytes are fetched below. The placeholder
+        // flag only clears once the blob is attached, so a failed download
+        // leaves the media relinkable instead of looking available with no
+        // blob. The blob itself is never cleared here: a media that already
+        // has one keeps it.
         useProjectStore.setState((current) => ({
           project: {
             ...current.project,
             mediaLibrary: {
               ...current.project.mediaLibrary,
-              items: current.project.mediaLibrary.items.map((item) => item.id === message.mediaId
-                ? { ...item, blob: null, fileHandle: null, originalUrl: validUrl.toString(), isPlaceholder: false }
+              items: current.project.mediaLibrary.items.map((item) => item.id === mediaId
+                ? { ...item, originalUrl: url }
                 : item),
             },
           },
         }));
+        // The preview decodes from the blob, never from the URL: fetch the
+        // bytes now, like the export does (resolveScribePackageMedia).
+        // Without this, a project reopened from Scribe never previews its
+        // media — the blob is lost on save, and only the URL comes back.
+        void (async () => {
+          const item = useProjectStore.getState().project.mediaLibrary.items.find((entry) => entry.id === mediaId);
+          if (!item || item.blob instanceof Blob) return;
+          const blob = await resolveScribePackageMedia({ ...item, originalUrl: url });
+          if (!blob) {
+            console.warn(`[Scribe] Média introuvable : ${item.name} (${url})`);
+            return;
+          }
+          if (!active) return;
+          useProjectStore.setState((current) => ({
+            project: {
+              ...current.project,
+              mediaLibrary: {
+                ...current.project.mediaLibrary,
+                items: current.project.mediaLibrary.items.map((entry) => entry.id === mediaId && !(entry.blob instanceof Blob)
+                  ? { ...entry, blob, isPlaceholder: false }
+                  : entry),
+              },
+            },
+          }));
+        })();
       }
     };
 

@@ -1,0 +1,142 @@
+import "./test/install-local-storage-mock";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import { useProjectStore } from "./stores/project-store";
+import { useUIStore } from "./stores/ui-store";
+import { useTimelineStore } from "./stores/timeline-store";
+import { createEmptyProject } from "./stores/project/project-helpers";
+import type { MediaItem, Project } from "@openreel/core";
+import type { AutoSaveMetadata } from "./services/auto-save";
+
+const recovery = vi.hoisted(() => ({
+  isChecking: false, showDialog: false, availableSaves: [] as AutoSaveMetadata[],
+  recover: vi.fn(async (_saveId: string) => false), dismiss: vi.fn(), clearAll: vi.fn(),
+}));
+
+vi.mock("./hooks/useProjectRecovery", () => ({
+  useProjectRecovery: () => recovery,
+}));
+vi.mock("./hooks/useKieAIPoller", () => ({ useKieAIPoller: () => undefined }));
+vi.mock("./components/MobileBlocker", () => ({ MobileBlocker: () => null }));
+vi.mock("./components/Toast", () => ({ ToastContainer: () => null }));
+vi.mock("./components/editor/EditorInterface", () => ({ EditorInterface: () => <p>Editor</p> }));
+vi.mock("./components/welcome", () => ({ WelcomeScreen: () => <p>Welcome</p> }));
+vi.mock("./pages/SharePage", () => ({ SharePage: () => <p>Shared video</p> }));
+vi.mock("./components/welcome/RecoveryDialog", () => ({ RecoveryDialog: ({ saves, onRecover, onDismiss }: {
+  saves: AutoSaveMetadata[]; onRecover: (id: string) => void; onDismiss: () => void;
+}) => <div role="dialog"><button onClick={() => onRecover(saves[0].id)}>Recover Project</button><button onClick={onDismiss}>Start Fresh</button></div> }));
+// The Scribe bridge (message listener + SCRIBE_MEDIA_URL handler) only runs
+// when embedded, and only when window.parent is a real host window.
+vi.mock("./scribe-embed", () => ({ isScribeEmbedded: () => true }));
+
+const fakeParent = { postMessage: vi.fn() };
+
+function placeholderMedia(overrides: Partial<MediaItem> = {}): MediaItem {
+  return {
+    id: "media-brag",
+    name: "brag.mp4",
+    type: "video",
+    fileHandle: null,
+    blob: null,
+    metadata: {
+      duration: 10, width: 1920, height: 1080, frameRate: 30, codec: "h264",
+      sampleRate: 0, channels: 0, fileSize: 1234, hasVideo: true, hasAudio: false,
+    },
+    thumbnailUrl: null,
+    waveformData: null,
+    isPlaceholder: true,
+    scribeFile: "videos/brag.mp4",
+    ...overrides,
+  };
+}
+
+function projectWithMedia(item: MediaItem): Project {
+  const project = createEmptyProject("Scribe reopen");
+  return { ...project, mediaLibrary: { ...project.mediaLibrary, items: [item] } };
+}
+
+function mediaInStore(id: string): MediaItem | undefined {
+  return useProjectStore.getState().project.mediaLibrary.items.find((item) => item.id === id);
+}
+
+function dispatchScribeMessage(data: Record<string, unknown>) {
+  window.dispatchEvent(new MessageEvent("message", {
+    data,
+    origin: window.location.origin,
+    source: fakeParent as unknown as Window,
+  }));
+}
+
+describe("Scribe media bridge (SCRIBE_MEDIA_URL)", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    recovery.isChecking = false; recovery.showDialog = false; recovery.availableSaves = [];
+    recovery.recover.mockResolvedValue(false);
+    recovery.dismiss.mockImplementation(() => { recovery.showDialog = false; });
+    useProjectStore.setState({ hasOpenProject: false, project: createEmptyProject("Unopened placeholder") });
+    vi.spyOn(useProjectStore.getState(), "forceSave").mockResolvedValue();
+    useUIStore.setState({ skipWelcomeScreen: false, activeModal: null });
+    useUIStore.setState({ exportState: { ...useUIStore.getState().exportState, isExporting: false } });
+    useTimelineStore.setState({ playbackLockedReason: null });
+    Object.defineProperty(window, "parent", { value: fakeParent, configurable: true });
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+    window.location.hash = "#/editor";
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    delete (window as unknown as Record<string, unknown>).parent;
+    window.location.hash = "";
+  });
+
+  it("attaches the blob when Scribe answers with a media URL", async () => {
+    const bytes = new Blob(["video-bytes"], { type: "video/mp4" });
+    fetchMock.mockResolvedValue(new Response(bytes, { status: 200 }));
+    useProjectStore.setState({ hasOpenProject: true, project: projectWithMedia(placeholderMedia()) });
+    const view = render(<App />);
+    await view.findByText("Editor");
+    dispatchScribeMessage({ type: "SCRIBE_MEDIA_URL", mediaId: "media-brag", url: "https://scribe.example/files/brag.mp4" });
+    await waitFor(() => expect(mediaInStore("media-brag")?.blob).toBeInstanceOf(Blob));
+    const item = mediaInStore("media-brag");
+    expect(item?.originalUrl).toBe("https://scribe.example/files/brag.mp4");
+    expect(item?.isPlaceholder).toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith("https://scribe.example/files/brag.mp4");
+  });
+
+  it("does not re-download when the blob is already present", async () => {
+    const existing = new Blob(["already-there"], { type: "video/mp4" });
+    useProjectStore.setState({
+      hasOpenProject: true,
+      project: projectWithMedia(placeholderMedia({ blob: existing, isPlaceholder: false })),
+    });
+    const view = render(<App />);
+    await view.findByText("Editor");
+    dispatchScribeMessage({ type: "SCRIBE_MEDIA_URL", mediaId: "media-brag", url: "https://scribe.example/files/brag.mp4" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mediaInStore("media-brag")?.blob).toBe(existing);
+  });
+
+  it("keeps the placeholder when the Scribe file cannot be downloaded", async () => {
+    // Created here (not in beforeEach): afterEach restores all spies, so a
+    // shared spy would stop intercepting after the first test.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock.mockResolvedValue(new Response("missing", { status: 404 }));
+    useProjectStore.setState({ hasOpenProject: true, project: projectWithMedia(placeholderMedia()) });
+    const view = render(<App />);
+    await view.findByText("Editor");
+    dispatchScribeMessage({ type: "SCRIBE_MEDIA_URL", mediaId: "media-brag", url: "https://scribe.example/files/brag.mp4" });
+    await waitFor(() => expect(mediaInStore("media-brag")?.originalUrl).toBe("https://scribe.example/files/brag.mp4"));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    const item = mediaInStore("media-brag");
+    expect(item?.blob).toBeNull();
+    expect(item?.isPlaceholder).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("brag.mp4"));
+  });
+});
