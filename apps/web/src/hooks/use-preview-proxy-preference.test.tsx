@@ -52,6 +52,16 @@ beforeEach(() => {
           id: "hd",
           metadata: { ...item.metadata, width: 1920, height: 1080 },
         },
+        {
+          ...item,
+          id: "hevc",
+          metadata: {
+            ...item.metadata,
+            width: 1920,
+            height: 1080,
+            codec: "hevc",
+          },
+        },
         { ...item, id: "pending", isPending: true },
       ],
     },
@@ -64,8 +74,19 @@ afterEach(() => {
   cleanup();
   previewProxyCache.syncProject(null);
 });
-describe("4K preview proxy preference", () => {
-  it("queues only ready 4K videos, reuses completed proxies across toggles and keeps original media", async () => {
+describe("preview proxy preference", () => {
+  it("queues a proxy for a normal 1080p H.264 video", async () => {
+    renderHook(usePreviewProxyPreference);
+    expect(generation).not.toHaveBeenCalled();
+    act(() => useUIStore.getState().setAutoProxy4k(true));
+    await waitFor(() =>
+      expect(previewProxyCache.store.getState().entries["hd"]?.status).toBe(
+        "ready",
+      ),
+    );
+    expect(previewProxyCache.store.getState().entries["hd"]).toBeDefined();
+  });
+  it("queues proxies for all videos, reuses completed proxies across toggles and keeps original media", async () => {
     renderHook(usePreviewProxyPreference);
     expect(generation).not.toHaveBeenCalled();
     act(() => useUIStore.getState().setAutoProxy4k(true));
@@ -74,17 +95,43 @@ describe("4K preview proxy preference", () => {
         "ready",
       ),
     );
-    expect(generation).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(previewProxyCache.store.getState().entries["hd"]?.status).toBe(
+        "ready",
+      ),
+    );
+    await waitFor(() =>
+      expect(previewProxyCache.store.getState().entries["hevc"]?.status).toBe(
+        "ready",
+      ),
+    );
+    expect(generation).toHaveBeenCalledTimes(3);
     expect(Object.keys(previewProxyCache.store.getState().entries)).toEqual([
       "4k",
+      "hd",
+      "hevc",
     ]);
     act(() => useUIStore.getState().setAutoProxy4k(false));
     expect(previewProxyCache.store.getState().entries["4k"].enabled).toBe(
       false,
     );
+    expect(previewProxyCache.store.getState().entries["hd"].enabled).toBe(
+      false,
+    );
+    expect(previewProxyCache.store.getState().entries["hevc"].enabled).toBe(
+      false,
+    );
     act(() => useUIStore.getState().setAutoProxy4k(true));
-    expect(previewProxyCache.store.getState().entries["4k"].enabled).toBe(true);
-    expect(generation).toHaveBeenCalledOnce();
+    expect(previewProxyCache.store.getState().entries["4k"].enabled).toBe(
+      true,
+    );
+    expect(previewProxyCache.store.getState().entries["hd"].enabled).toBe(
+      true,
+    );
+    expect(previewProxyCache.store.getState().entries["hevc"].enabled).toBe(
+      true,
+    );
+    expect(generation).toHaveBeenCalledTimes(3);
     expect(useProjectStore.getState().project.mediaLibrary.items[0].blob).toBe(
       item.blob,
     );
@@ -107,6 +154,8 @@ describe("4K preview proxy preference", () => {
       finish(new Blob(["late"]));
     });
     expect(previewProxyCache.store.getState().entries["4k"]).toBeUndefined();
+    expect(previewProxyCache.store.getState().entries["hd"]).toBeUndefined();
+    expect(previewProxyCache.store.getState().entries["hevc"]).toBeUndefined();
   });
   it("preserves a manually selected original preview", async () => {
     previewProxyCache.request(item, "low");
