@@ -49,6 +49,9 @@ export function previewQualityScale(
       return 0.25;
     case "auto":
     default:
-      return Math.max(width, height) > 2560 ? 0.5 : 1;
+      // Default to half resolution for 720p and above (e.g. 1080p -> 960x540):
+      // software (Canvas2D) compositing at full resolution is too slow for
+      // smooth playback. Export is unaffected (it never uses this scale).
+      return Math.max(width, height) >= 1280 ? 0.5 : 1;
   }
 }
