@@ -26,6 +26,7 @@ import { useSceneDetectionDialogStore } from "./stores/scene-detection-dialog-st
 import { translateNow } from "@openreel/i18n/translate";
 import { isScribeEmbedded } from "./scribe-embed";
 import { createScribePackage, importScribePackage, resolveScribePackageMedia } from "./services/scribe-package";
+import { ScribeMediaUploadQueue } from "./services/scribe-media-upload";
 
 // Génération IA retirée (refonte Clipchamp : pas d'IA du tout) : le poller
 // KieAI n'est plus monté.
@@ -163,7 +164,20 @@ function App() {
     let active = true;
     let dirtyTimer: number | undefined;
     let loadedProjectId: string | null = null;
-    const sentMedia = new Set<string>();
+    const mediaUploadQueue = new ScribeMediaUploadQueue(
+      (item) => sendToScribe({ type: "SCRIBE_MEDIA", mediaId: item.id, name: item.name, blob: item.blob }),
+      () => flushMediaUploads(),
+    );
+    // Background upload of local media blobs to Scribe. Runs apart from the
+    // timeline snapshot: a pending or failed upload never blocks the save.
+    function flushMediaUploads(): void {
+      if (!active || !loadedProjectId) return;
+      const current = useProjectStore.getState().project;
+      if (current.id !== loadedProjectId) return;
+      mediaUploadQueue.flush(
+        current.mediaLibrary.items.filter((item): item is MediaItem & { blob: Blob } => item.blob instanceof Blob && !item.scribeFile),
+      );
+    }
     const requestedMedia = new Set<string>();
     const previousMedia = new Map<string, { name: string; scribeFile?: string }>();
 
@@ -184,16 +198,12 @@ function App() {
       if (removed.length) sendToScribe({ type: "SCRIBE_MEDIA_REMOVED", removed });
     };
 
+    // Timeline only. Media uploads run through the background queue
+    // (flushMediaUploads), so a pending or failed upload never delays the save.
     const sendSnapshot = () => {
       if (!active || !loadedProjectId) return;
       const current = useProjectStore.getState();
       if (current.project.id !== loadedProjectId) return;
-      for (const item of current.project.mediaLibrary.items) {
-        if (item.blob instanceof Blob && !item.scribeFile && !sentMedia.has(item.id)) {
-          sentMedia.add(item.id);
-          sendToScribe({ type: "SCRIBE_MEDIA", mediaId: item.id, name: item.name, blob: item.blob });
-        }
-      }
       try {
         sendToScribe({ type: "SCRIBE_DIRTY", project: scribeProjectSnapshot(current.getFullProject()) });
       } catch (error) {
@@ -217,7 +227,7 @@ function App() {
 
       if (message.type === "SCRIBE_LOAD") {
         window.clearInterval(readyTimer);
-        sentMedia.clear();
+        mediaUploadQueue.reset();
         requestedMedia.clear();
         if (message.project) {
           loadedProjectId = message.project.id;
@@ -286,7 +296,7 @@ function App() {
       }
 
       if (message.type === "SCRIBE_MEDIA_SAVED" && message.mediaId && message.path) {
-        sentMedia.delete(message.mediaId);
+        mediaUploadQueue.markSaved(message.mediaId);
         useProjectStore.setState((current) => ({
           project: {
             ...current.project,
@@ -303,7 +313,7 @@ function App() {
       }
 
       if (message.type === "SCRIBE_MEDIA_ERROR" && message.mediaId) {
-        sentMedia.delete(message.mediaId);
+        mediaUploadQueue.markError(message.mediaId);
         return;
       }
 
@@ -334,7 +344,7 @@ function App() {
           try {
             const project = await importScribePackage(message.blob!);
             loadedProjectId = project.id;
-            sentMedia.clear();
+            mediaUploadQueue.reset();
             requestedMedia.clear();
             previousMedia.clear();
             useProjectStore.getState().loadProject(project);
@@ -373,7 +383,7 @@ function App() {
         // The preview decodes from the blob, never from the URL: fetch the
         // bytes now, like the export does (resolveScribePackageMedia).
         // Without this, a project reopened from Scribe never previews its
-        // media — the blob is lost on save, and only the URL comes back.
+        // media: the blob is lost on save, and only the URL comes back.
         void (async () => {
           const item = useProjectStore.getState().project.mediaLibrary.items.find((entry) => entry.id === mediaId);
           if (!item || item.blob instanceof Blob) return;
@@ -403,6 +413,7 @@ function App() {
       if (loadedProjectId && state.project.id === loadedProjectId) {
         requestProjectMedia(state.project);
         reportRemovedMedia();
+        flushMediaUploads();
         window.clearTimeout(dirtyTimer);
         dirtyTimer = window.setTimeout(sendSnapshot, 350);
       }
@@ -420,6 +431,7 @@ function App() {
       window.clearTimeout(dirtyTimer);
       window.clearInterval(readyTimer);
       window.clearInterval(mediaRefreshTimer);
+      mediaUploadQueue.dispose();
       unsubscribe();
       window.removeEventListener("message", onMessage);
     };

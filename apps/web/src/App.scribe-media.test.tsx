@@ -60,6 +60,50 @@ function mediaInStore(id: string): MediaItem | undefined {
   return useProjectStore.getState().project.mediaLibrary.items.find((item) => item.id === id);
 }
 
+function postedOfType(type: string): Record<string, unknown>[] {
+  return fakeParent.postMessage.mock.calls
+    .map((call) => call[0] as Record<string, unknown>)
+    .filter((message) => message?.type === type);
+}
+
+function localMedia(overrides: Partial<MediaItem> = {}): MediaItem {
+  return {
+    id: "media-local",
+    name: "longue SFX.mp4",
+    type: "video",
+    fileHandle: null,
+    blob: new Blob(["local-bytes"], { type: "video/mp4" }),
+    metadata: {
+      duration: 60, width: 1920, height: 1080, frameRate: 30, codec: "h264",
+      sampleRate: 0, channels: 0, fileSize: 6730000000, hasVideo: true, hasAudio: false,
+    },
+    thumbnailUrl: null,
+    waveformData: null,
+    isPlaceholder: false,
+    ...overrides,
+  };
+}
+
+function addLocalMediaToStore(item: MediaItem) {
+  const current = useProjectStore.getState().project;
+  useProjectStore.setState({
+    project: { ...current, mediaLibrary: { ...current.mediaLibrary, items: [...current.mediaLibrary.items, item] }, modifiedAt: Date.now() },
+  });
+}
+
+function touchProject() {
+  const current = useProjectStore.getState().project;
+  useProjectStore.setState({
+    project: { ...current, name: `${current.name} !`, modifiedAt: Date.now() },
+  });
+}
+
+async function loadEmptyProject(view: ReturnType<typeof render>) {
+  await view.findByText("Editor");
+  dispatchScribeMessage({ type: "SCRIBE_LOAD", project: createEmptyProject("Local edit") });
+  await waitFor(() => expect(postedOfType("SCRIBE_DIRTY").length).toBeGreaterThan(0), { timeout: 3000 });
+}
+
 function dispatchScribeMessage(data: Record<string, unknown>) {
   window.dispatchEvent(new MessageEvent("message", {
     data,
@@ -138,5 +182,57 @@ describe("Scribe media bridge (SCRIBE_MEDIA_URL)", () => {
     expect(item?.blob).toBeNull();
     expect(item?.isPlaceholder).toBe(true);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("brag.mp4"));
+  });
+
+  describe("montage local : upload Scribe en arrière-plan", () => {
+    it("a local media stays usable while its Scribe upload is still pending", async () => {
+      const view = render(<App />);
+      await loadEmptyProject(view);
+      const item = localMedia();
+      addLocalMediaToStore(item);
+      expect(mediaInStore("media-local")?.blob).toBeInstanceOf(Blob);
+      expect(mediaInStore("media-local")?.isPlaceholder).toBe(false);
+      await waitFor(() => expect(postedOfType("SCRIBE_MEDIA").length).toBe(1), { timeout: 3000 });
+      expect(mediaInStore("media-local")?.blob).toBeInstanceOf(Blob);
+      expect(mediaInStore("media-local")?.isPlaceholder).toBe(false);
+    });
+
+    it("sends the timeline snapshot while a media upload is still pending", async () => {
+      const view = render(<App />);
+      await loadEmptyProject(view);
+      addLocalMediaToStore(localMedia());
+      await waitFor(() => expect(postedOfType("SCRIBE_MEDIA").length).toBe(1), { timeout: 3000 });
+      await waitFor(() => expect(postedOfType("SCRIBE_DIRTY").length).toBeGreaterThan(1), { timeout: 3000 });
+      const dirtyCount = postedOfType("SCRIBE_DIRTY").length;
+      touchProject();
+      await waitFor(() => expect(postedOfType("SCRIBE_DIRTY").length).toBeGreaterThan(dirtyCount), { timeout: 3000 });
+    });
+
+    it("answers SCRIBE_SAVE at once while a media upload is pending, without re-sending it", async () => {
+      const view = render(<App />);
+      await loadEmptyProject(view);
+      addLocalMediaToStore(localMedia());
+      await waitFor(() => expect(postedOfType("SCRIBE_MEDIA").length).toBe(1), { timeout: 3000 });
+      dispatchScribeMessage({ type: "SCRIBE_MEDIA_ERROR", mediaId: "media-local" });
+      const mediaCount = postedOfType("SCRIBE_MEDIA").length;
+      const dirtyCount = postedOfType("SCRIBE_DIRTY").length;
+      dispatchScribeMessage({ type: "SCRIBE_SAVE" });
+      await waitFor(() => expect(postedOfType("SCRIBE_SAVED").length).toBe(1), { timeout: 3000 });
+      expect(postedOfType("SCRIBE_DIRTY").length).toBeGreaterThan(dirtyCount);
+      expect(postedOfType("SCRIBE_MEDIA").length).toBe(mediaCount);
+    });
+
+    it("does not re-send a failed upload on the next change; the timeline still saves", async () => {
+      const view = render(<App />);
+      await loadEmptyProject(view);
+      addLocalMediaToStore(localMedia());
+      await waitFor(() => expect(postedOfType("SCRIBE_MEDIA").length).toBe(1), { timeout: 3000 });
+      dispatchScribeMessage({ type: "SCRIBE_MEDIA_ERROR", mediaId: "media-local" });
+      const mediaCount = postedOfType("SCRIBE_MEDIA").length;
+      const dirtyCount = postedOfType("SCRIBE_DIRTY").length;
+      touchProject();
+      await waitFor(() => expect(postedOfType("SCRIBE_DIRTY").length).toBeGreaterThan(dirtyCount), { timeout: 3000 });
+      expect(postedOfType("SCRIBE_MEDIA").length).toBe(mediaCount);
+    });
   });
 });
