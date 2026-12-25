@@ -63,6 +63,7 @@ export * from "./types";
 
 // WebGPU rendering
 export * from "./renderer-factory";
+export * from "./preview-acceleration";
 export * from "./webgpu-renderer-impl";
 export * from "./canvas2d-fallback-renderer";
 export * from "./texture-cache";

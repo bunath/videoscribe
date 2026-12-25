@@ -50,4 +50,32 @@ describe("previewQualityScale", () => {
     expect(res.height).toBe(540);
   });
 
+  it("auto stays full on a GPU backend: compositing is cheap there", () => {
+    expect(previewQualityScale("auto", 1920, 1080, "webgpu")).toBe(1);
+    expect(previewQualityScale("auto", 1280, 720, "webgpu")).toBe(1);
+    expect(previewQualityScale("auto", 3840, 2160, "webgpu")).toBe(1);
+  });
+
+  it("auto halves on a software backend, like the default", () => {
+    expect(previewQualityScale("auto", 1920, 1080, "canvas2d")).toBe(0.5);
+    expect(previewQualityScale("auto", 640, 360, "canvas2d")).toBe(1);
+  });
+
+  it("explicit levels ignore the backend", () => {
+    expect(previewQualityScale("full", 1920, 1080, "canvas2d")).toBe(1);
+    expect(previewQualityScale("half", 1920, 1080, "webgpu")).toBe(0.5);
+    expect(previewQualityScale("quarter", 1920, 1080, "webgpu")).toBe(0.25);
+  });
+
+  it("auto on a GPU backend composes to a full 1080p render target", () => {
+    const scale = previewQualityScale("auto", 1920, 1080, "webgpu");
+    const res = computePreviewResolution(
+      1920,
+      1080,
+      PREVIEW_MAX_DIMENSION * scale,
+    );
+    expect(res.width).toBe(1920);
+    expect(res.height).toBe(1080);
+  });
+
 });

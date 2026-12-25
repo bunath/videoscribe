@@ -39,6 +39,7 @@ export function previewQualityScale(
   quality: PreviewQuality,
   width: number,
   height: number,
+  backend: "webgpu" | "canvas2d" = "canvas2d",
 ): number {
   switch (quality) {
     case "full":
@@ -49,9 +50,11 @@ export function previewQualityScale(
       return 0.25;
     case "auto":
     default:
-      // Default to half resolution for 720p and above (e.g. 1080p -> 960x540):
-      // software (Canvas2D) compositing at full resolution is too slow for
-      // smooth playback. Export is unaffected (it never uses this scale).
+      // A GPU backend composites at full resolution cheaply, so auto keeps
+      // it. The software path halves 720p and above (1080p -> 960x540):
+      // Canvas2D compositing at full resolution is too slow for smooth
+      // playback. Export is unaffected (it never uses this scale).
+      if (backend === "webgpu") return 1;
       return Math.max(width, height) >= 1280 ? 0.5 : 1;
   }
 }

@@ -64,7 +64,9 @@ import {
   type Clip,
   getCaptionWrapWidth,
   type Renderer,
-  isWebGPUSupported,
+  detectPreviewAcceleration,
+  resolvePreviewRenderer,
+  type PreviewAcceleration,
   getSpeedEngine,
   getMasterClock,
   getRealtimeAudioGraph,
@@ -1083,6 +1085,9 @@ export const Preview: React.FC = () => {
   // replaced (new key) and the Canvas2D renderer is built on the fresh one.
   const [canvasEpoch, setCanvasEpoch] = useState(0);
   const [gpuUnavailable, setGpuUnavailable] = useState(false);
+  // Outcome of the one-time GPU probe (a ref: it guides renderer selection
+  // without re-running the creation effect when it resolves).
+  const accelerationRef = useRef<PreviewAcceleration | null>(null);
   const [isMaximized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -1563,10 +1568,21 @@ export const Preview: React.FC = () => {
         settings.width,
         settings.height,
         PREVIEW_MAX_DIMENSION *
-          previewQualityScale(playbackQuality, settings.width, settings.height) *
+          previewQualityScale(
+            playbackQuality,
+            settings.width,
+            settings.height,
+            rendererType === "webgpu" ? "webgpu" : "canvas2d",
+          ) *
           memoryPolicy.previewScale,
       ),
-    [settings.width, settings.height, playbackQuality, memoryPolicy.previewScale],
+    [
+      settings.width,
+      settings.height,
+      playbackQuality,
+      memoryPolicy.previewScale,
+      rendererType,
+    ],
   );
 
   const previewFrameSize = useMemo(
@@ -1820,6 +1836,27 @@ export const Preview: React.FC = () => {
     }
   }, [isRenderBridgeReady, canvasEpoch]);
 
+  // Probe the machine's GPU once per session. A failed WebGPU init is
+  // retried on every renderer creation unless the outcome is remembered, so
+  // the probe result steers later creations straight to Canvas2D. The
+  // working renderer is never downgraded on a stale probe result.
+  useEffect(() => {
+    let cancelled = false;
+    detectPreviewAcceleration().then((result) => {
+      if (cancelled) return;
+      accelerationRef.current = result;
+      console.info(
+        `[Preview] Acceleration: WebGPU ${result.webgpu ? "on" : "off"} (${result.reason}), hardware decode ${result.hardwareDecode ? "on" : "off"}`,
+      );
+      if (!result.webgpu && rendererRef.current?.type !== "webgpu") {
+        setGpuUnavailable(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   /**
    * Select the preview backend from the shared editor preference.
    */
@@ -1848,8 +1885,11 @@ export const Preview: React.FC = () => {
           canvas,
           width: canvas.width,
           height: canvas.height,
-          preferredRenderer:
-            hardwareAcceleration && !gpuUnavailable && isWebGPUSupported() ? "webgpu" : "canvas2d",
+          preferredRenderer: resolvePreviewRenderer({
+            hardwareAcceleration,
+            gpuUnavailable,
+            probe: accelerationRef.current,
+          }),
         });
         if (disposed) {
           release(renderer);
