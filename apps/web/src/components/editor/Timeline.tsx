@@ -59,6 +59,7 @@ import {
 } from "../../utils/linked-caption-edit";
 import { applyTrackSelect, trackSelectDirection, useTimelineNavTools } from "./timeline/useTimelineNavTools";
 import { editTimelineSelection, moveLinkedTimelineClips, trimLinkedTimelineClips } from "../../services/linked-timeline-edit";
+import { mediaIdForTimelineDrop, readTimelineDrop } from "./timeline-drop";
 import { getEditableTimelineSelection, getLinkedTimelineSelection } from "../../utils/linked-timeline-selection";
 import { StereoOutputMeters } from "./timeline/StereoOutputMeters";
 import { MediaLibraryIcon } from "../../icons/media-library";
@@ -1187,21 +1188,39 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
                 return;
               }
 
-              // Internal drag from assets panel
-              try {
-                const rawData = e.dataTransfer.getData("application/json");
-                if (!rawData) return;
-                const data = JSON.parse(rawData);
-                if (typeof data?.sequenceId === "string") {
-                  void placeSequenceOnTimeline(data.sequenceId, undefined, snappedTime);
-                  return;
-                }
-                if (!data?.mediaId) return;
+              // Internal drag: Mon média, stock bank, disk browser, sequences.
+              const payload = readTimelineDrop(e.dataTransfer);
+              if (!payload) return;
+              if ("sequenceId" in payload) {
+                void placeSequenceOnTimeline(payload.sequenceId, undefined, snappedTime);
+                return;
+              }
+              if ("mediaId" in payload) {
                 // Source-monitor drags only land on a track lane.
-                if (data.sourceMonitor === true) return;
-                handleDropMedia("", data.mediaId, snappedTime);
-              } catch {
-                // ignore
+                if (payload.sourceMonitor === true) return;
+                handleDropMedia("", payload.mediaId, snappedTime);
+                return;
+              }
+              // Stock and disk drops: the file is imported first, then placed
+              // where it lands, like an external file drop.
+              try {
+                const mediaId = await mediaIdForTimelineDrop(payload);
+                if (!mediaId) return;
+                handleDropMedia("", mediaId, snappedTime);
+                const name =
+                  "stock" in payload
+                    ? payload.stock.item.title
+                    : payload.browserEntry.name;
+                const track = useProjectStore
+                  .getState()
+                  .project.timeline.tracks.find((t) =>
+                    t.clips.some((c) => c.mediaId === mediaId),
+                  );
+                if (track) {
+                  toast.success(t("Added to {name}", { name: track.name }), name);
+                }
+              } catch (err) {
+                console.error("[Timeline] Stock or browser drop failed:", err);
               }
             }}
           >

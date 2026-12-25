@@ -17,6 +17,8 @@ import {
   webRootNames,
 } from "../../services/media-browser";
 import { toast } from "../../stores/notification-store";
+import { useUIStore } from "../../stores/ui-store";
+import { writeBrowserEntryDrop } from "./timeline-drop";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
@@ -262,6 +264,15 @@ export function MediaBrowserPanel() {
       "aria-selected": isSelected,
       role: "option" as const,
       tabIndex: 0,
+      draggable: entry.kind !== "dir",
+      onDragStart: (event: React.DragEvent) => {
+        if (entry.kind === "dir") return;
+        writeBrowserEntryDrop(event.dataTransfer, entry);
+        useUIStore.getState().startDrag("media", {
+          mediaType: entry.mediaType ?? "video",
+          browserEntry: entry.id,
+        });
+      },
       onClick: (event: React.MouseEvent) => onClickEntry(event, entry),
       onDoubleClick: () => onActivate(entry),
       onKeyDown: (event: React.KeyboardEvent) => {

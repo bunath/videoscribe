@@ -25,6 +25,7 @@ import {
   type OpenverseMedia,
 } from "../../services/openverse";
 import { stockCreditText } from "../../services/stock-footage";
+import { writeStockDrop } from "./timeline-drop";
 import { useT } from "@openreel/i18n/react";
 
 const DEFAULT_QUERY: Record<OpenverseKind, string> = {
@@ -213,6 +214,19 @@ export function OpenversePanel({ kind }: { kind: OpenverseKind }) {
     };
   }, [runSearch, cancelImport, kind]);
 
+  // Drag a stock tile to the timeline: the file is downloaded and imported
+  // at drop time, then placed where it lands.
+  const handleDragStart = useCallback(
+    (event: React.DragEvent, item: OpenverseMedia) => {
+      writeStockDrop(event.dataTransfer, { source: "openverse", item });
+      useUIStore.getState().startDrag("media", {
+        mediaType: item.kind === "audio" ? "audio" : "image",
+        stockSource: "openverse",
+      });
+    },
+    [],
+  );
+
   const importMedia = async (item: OpenverseMedia) => {
     if (
       importRequest.current ||
@@ -369,7 +383,12 @@ export function OpenversePanel({ kind }: { kind: OpenverseKind }) {
         aria-label={t("Stock results")}
       >
         {results.map((item) => (
-          <article key={item.id} className="workspace-footage-card">
+          <article
+            key={item.id}
+            className="workspace-footage-card"
+            draggable
+            onDragStart={(event) => handleDragStart(event, item)}
+          >
             <Button
               variant="ghost"
               className="workspace-footage-poster"

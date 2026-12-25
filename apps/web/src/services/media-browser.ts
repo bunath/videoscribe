@@ -359,6 +359,11 @@ async function importOne(entry: OpenReelBrowserEntry, onStage: (stage: string) =
   return ids;
 }
 
+/** Import a single browser entry and return the new media ids. No toasts, no background-task row: the caller reports the outcome (used by timeline drops). */
+export async function importBrowserEntry(entry: OpenReelBrowserEntry, onStage: (stage: string) => void = () => undefined): Promise<string[]> {
+  return importOne(entry, onStage);
+}
+
 /**
  * Import browser entries into the project, one at a time; each is one undoable import. The whole batch is one row in
  * the background-task panel (progress per entry, Cancel stops before the next entry, Retry re-runs only the entries

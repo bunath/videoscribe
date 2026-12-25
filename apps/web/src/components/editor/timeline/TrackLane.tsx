@@ -36,6 +36,7 @@ import { dropSourceRange } from "../../../services/source-monitor-commands";
 import { mediaDisplayDuration } from "@openreel/core";
 import { phoneTrackLayout } from "../mobile/mobile-timeline-layout";
 import { placeSequenceOnTimeline } from "../../../services/sequence-commands";
+import { mediaIdForTimelineDrop, readTimelineDrop } from "../timeline-drop";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
@@ -329,51 +330,62 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         return;
       }
 
-      // Internal drag from assets panel
-      try {
-        const rawData = e.dataTransfer.getData("application/json");
-        if (!rawData) return;
-
-        const data = JSON.parse(rawData);
-        if (
-          !data ||
-          typeof data !== "object" ||
-          ((typeof data.mediaId !== "string" || !data.mediaId.trim()) &&
-            (typeof data.sequenceId !== "string" || !data.sequenceId.trim()))
-        ) {
+      // Internal drag: Mon média, stock bank, disk browser, sequences, source monitor.
+      const payload = readTimelineDrop(e.dataTransfer);
+      if (!payload) return;
+      const rect = laneRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const x = e.clientX - rect.left;
+      const rawTime = Math.max(0, x / pixelsPerSecond);
+      const snapResult = calculateSnap(
+        rawTime,
+        "",
+        allTracks,
+        useTimelineStore.getState().playheadPosition,
+        snapSettings,
+        pixelsPerSecond,
+      );
+      if ("sequenceId" in payload) {
+        // A sequence dragged from the Project panel is nested at the drop point.
+        void placeSequenceOnTimeline(payload.sequenceId, track.id, snapResult.time);
+        return;
+      }
+      if ("mediaId" in payload) {
+        if (payload.sourceMonitor === true) {
+          // Dragged from the Source monitor: its marked range, one stream
+          // or both, overwritten at the drop point.
+          const outcome = dropSourceRange(payload.mediaId, track.id, snapResult.time, payload.component ?? "both");
+          if (!outcome.success) toast.warning(translateNow("Source drop"), outcome.message);
           return;
         }
-
-        const rect = laneRef.current?.getBoundingClientRect();
-        if (rect) {
-          const x = e.clientX - rect.left;
-          const rawTime = Math.max(0, x / pixelsPerSecond);
-          const snapResult = calculateSnap(
-            rawTime,
-            "",
-            allTracks,
-            useTimelineStore.getState().playheadPosition,
-            snapSettings,
-            pixelsPerSecond,
+        onDropMedia(track.id, payload.mediaId, snapResult.time);
+        return;
+      }
+      // Stock and disk drops: the file is imported first, then placed on
+      // this lane where it lands, like an external file drop.
+      try {
+        const mediaId = await mediaIdForTimelineDrop(payload);
+        if (!mediaId) return;
+        const placed = await useProjectStore
+          .getState()
+          .placeMediaClip(mediaId, track.id, snapResult.time);
+        if (placed.success) {
+          const name =
+            "stock" in payload
+              ? payload.stock.item.title
+              : payload.browserEntry.name;
+          toast.success(
+            translateNow("Added to {name}", { name: track.name }),
+            name,
           );
-          if (typeof data.sequenceId === "string") {
-            // A sequence dragged from the Project panel is nested at the drop point.
-            void placeSequenceOnTimeline(data.sequenceId, track.id, snapResult.time);
-            return;
-          }
-          if (data.sourceMonitor === true) {
-            // Dragged from the Source monitor: its marked range, one stream
-            // or both, overwritten at the drop point.
-            const component =
-              data.component === "video" || data.component === "audio" ? data.component : "both";
-            const outcome = dropSourceRange(data.mediaId, track.id, snapResult.time, component);
-            if (!outcome.success) toast.warning(translateNow("Source drop"), outcome.message);
-            return;
-          }
-          onDropMedia(track.id, data.mediaId, snapResult.time);
+        } else if (placed.error?.code === "INCOMPATIBLE_TYPE") {
+          toast.error(
+            translateNow(placed.error.message),
+            translateNow("Audio tracks only accept sound."),
+          );
         }
-      } catch {
-        // Silently ignore parse errors
+      } catch (err) {
+        console.error("[TrackLane] Stock or browser drop failed:", err);
       }
     },
     [

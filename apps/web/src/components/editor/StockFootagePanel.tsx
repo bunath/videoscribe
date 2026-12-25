@@ -18,6 +18,7 @@ import {
   stockCreditText,
   type StockFootage,
 } from "../../services/stock-footage";
+import { writeStockDrop } from "./timeline-drop";
 import { useT } from "@openreel/i18n/react";
 
 function formatClipDuration(seconds: number): string {
@@ -243,6 +244,19 @@ export function StockFootagePanel() {
     };
   }, [runSearch, cancelImport]);
 
+  // Drag a footage tile to the timeline: the file is downloaded and imported
+  // at drop time, then placed where it lands.
+  const handleDragStart = useCallback(
+    (event: React.DragEvent, item: StockFootage) => {
+      writeStockDrop(event.dataTransfer, { source: "footage", item });
+      useUIStore.getState().startDrag("media", {
+        mediaType: "video",
+        stockSource: "footage",
+      });
+    },
+    [],
+  );
+
   const importFootage = async (item: StockFootage) => {
     if (
       importRequest.current ||
@@ -406,6 +420,8 @@ export function StockFootagePanel() {
             <article
               key={item.id}
               className={`workspace-footage-card${preview === item.id ? " col-span-2" : ""}`}
+              draggable
+              onDragStart={(event) => handleDragStart(event, item)}
             >
               {preview === item.id ? (
                 <FootagePreview item={item} onClose={() => setPreview(null)} />
