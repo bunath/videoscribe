@@ -27,6 +27,12 @@ import { translateNow } from "@openreel/i18n/translate";
 import { isScribeEmbedded } from "./scribe-embed";
 import { createScribePackage, importScribePackage, resolveScribePackageMedia } from "./services/scribe-package";
 import { ScribeMediaUploadQueue } from "./services/scribe-media-upload";
+import {
+  cacheScribeMediaBlob,
+  cacheScribeMediaBlobs,
+  dropScribeMediaBlob,
+  restoreScribeMediaBlobs,
+} from "./services/scribe-media-cache";
 
 // Génération IA retirée (refonte Clipchamp : pas d'IA du tout) : le poller
 // KieAI n'est plus monté.
@@ -181,6 +187,34 @@ function App() {
     const requestedMedia = new Set<string>();
     const previousMedia = new Map<string, { name: string; scribeFile?: string }>();
 
+    // Cache local des médias : un projet rouvert sur ce PC relit ses médias
+    // depuis le magasin local au lieu de tout retélécharger depuis Scribe.
+    // La restauration tourne une fois par projet chargé, depuis la
+    // souscription au projet : loadProject peut rejouer après le chargement
+    // des moteurs, donc une restauration lancée juste après SCRIBE_LOAD
+    // pourrait tourner sur le projet encore ouvert. La fusion a lieu dans la
+    // mise à jour d'état, donc un blob rattaché entre-temps (réponse URL
+    // cloud) n'est jamais perdu.
+    let cacheRestoredProjectId: string | null = null;
+    const restoreProjectMediaFromCache = async (projectId: string) => {
+      const current = useProjectStore.getState().project;
+      if (current.id !== projectId) return;
+      const restored = await restoreScribeMediaBlobs(projectId, current.mediaLibrary.items);
+      if (!active || useProjectStore.getState().project.id !== projectId || restored === current.mediaLibrary.items) return;
+      const byId = new Map(restored.map((item) => [item.id, item]));
+      useProjectStore.setState((state) => {
+        let changed = false;
+        const items = state.project.mediaLibrary.items.map((item) => {
+          const hit = byId.get(item.id);
+          if (!hit || item.blob instanceof Blob || !(hit.blob instanceof Blob)) return item;
+          changed = true;
+          return { ...item, blob: hit.blob, isPlaceholder: false };
+        });
+        if (!changed) return state;
+        return { project: { ...state.project, mediaLibrary: { ...state.project.mediaLibrary, items } } };
+      });
+    };
+
     // Signale à Scribe les médias retirés de la bibliothèque : Scribe
     // propose alors de retirer aussi leur fichier du dossier du projet.
     // Ne signale rien au chargement (tout le projet change) : la carte est
@@ -195,7 +229,10 @@ function App() {
         .map(([id, info]) => ({ mediaId: id, name: info.name, ...(info.scribeFile ? { scribeFile: info.scribeFile } : {}) }));
       previousMedia.clear();
       for (const item of current.mediaLibrary.items) previousMedia.set(item.id, { name: item.name, scribeFile: item.scribeFile });
-      if (removed.length) sendToScribe({ type: "SCRIBE_MEDIA_REMOVED", removed });
+      if (removed.length) {
+        sendToScribe({ type: "SCRIBE_MEDIA_REMOVED", removed });
+        for (const entry of removed) void dropScribeMediaBlob(entry.mediaId);
+      }
     };
 
     // Timeline only. Media uploads run through the background queue
@@ -229,6 +266,7 @@ function App() {
         window.clearInterval(readyTimer);
         mediaUploadQueue.reset();
         requestedMedia.clear();
+        cacheRestoredProjectId = null;
         if (message.project) {
           loadedProjectId = message.project.id;
           useProjectStore.getState().loadProject(message.project);
@@ -348,6 +386,7 @@ function App() {
             requestedMedia.clear();
             previousMedia.clear();
             useProjectStore.getState().loadProject(project);
+            void cacheScribeMediaBlobs(project.id, project.mediaLibrary.items);
             for (const item of project.mediaLibrary.items) previousMedia.set(item.id, { name: item.name, scribeFile: item.scribeFile });
             sendToScribe({ type: "SCRIBE_PACKAGE_IMPORTED", requestId });
             window.setTimeout(sendSnapshot, 500);
@@ -393,6 +432,7 @@ function App() {
             return;
           }
           if (!active) return;
+          void cacheScribeMediaBlob(useProjectStore.getState().project.id, item, blob);
           useProjectStore.setState((current) => ({
             project: {
               ...current.project,
@@ -411,6 +451,10 @@ function App() {
     const unsubscribe = useProjectStore.subscribe((state, previous) => {
       if (state.project === previous.project) return;
       if (loadedProjectId && state.project.id === loadedProjectId) {
+        if (cacheRestoredProjectId !== loadedProjectId) {
+          cacheRestoredProjectId = loadedProjectId;
+          void restoreProjectMediaFromCache(loadedProjectId);
+        }
         requestProjectMedia(state.project);
         reportRemovedMedia();
         flushMediaUploads();

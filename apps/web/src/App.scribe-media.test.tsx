@@ -29,6 +29,16 @@ vi.mock("./components/welcome/RecoveryDialog", () => ({ RecoveryDialog: ({ saves
 // The Scribe bridge (message listener + SCRIBE_MEDIA_URL handler) only runs
 // when embedded, and only when window.parent is a real host window.
 vi.mock("./scribe-embed", () => ({ isScribeEmbedded: () => true }));
+// The local media cache (IndexedDB) is replaced by controllable fakes: the
+// jsdom Blob does not survive fake-indexeddb, so the real store is covered
+// by scribe-media-cache.test.ts and this file covers the wiring.
+const scribeMediaCache = vi.hoisted(() => ({
+  restoreScribeMediaBlobs: vi.fn(async (_projectId: string, items: MediaItem[]) => items),
+  cacheScribeMediaBlob: vi.fn(async () => true),
+  cacheScribeMediaBlobs: vi.fn(async () => undefined),
+  dropScribeMediaBlob: vi.fn(async () => undefined),
+}));
+vi.mock("./services/scribe-media-cache", () => scribeMediaCache);
 
 const fakeParent = { postMessage: vi.fn() };
 
@@ -151,6 +161,42 @@ describe("Scribe media bridge (SCRIBE_MEDIA_URL)", () => {
     expect(item?.originalUrl).toBe("https://scribe.example/files/brag.mp4");
     expect(item?.isPlaceholder).toBe(false);
     expect(fetchMock).toHaveBeenCalledWith("https://scribe.example/files/brag.mp4");
+    await waitFor(() => expect(scribeMediaCache.cacheScribeMediaBlob).toHaveBeenCalled());
+    expect(scribeMediaCache.cacheScribeMediaBlob).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ id: "media-brag" }),
+      expect.any(Blob),
+    );
+  });
+
+  it("restores the blob from the local store on SCRIBE_LOAD without downloading", async () => {
+    const cached = new Blob(["cached-bytes"], { type: "video/mp4" });
+    scribeMediaCache.restoreScribeMediaBlobs.mockImplementation(async (_projectId: string, items: MediaItem[]) =>
+      items.map((item) => (item.id === "media-brag" ? { ...item, blob: cached, isPlaceholder: false } : item)),
+    );
+    fetchMock.mockResolvedValue(new Response(new Blob(["cloud-bytes"], { type: "video/mp4" }), { status: 200 }));
+    const view = render(<App />);
+    await view.findByText("Editor");
+    const project = projectWithMedia(placeholderMedia());
+    dispatchScribeMessage({ type: "SCRIBE_LOAD", project });
+    await waitFor(() => expect(mediaInStore("media-brag")?.blob).toBe(cached));
+    expect(scribeMediaCache.restoreScribeMediaBlobs).toHaveBeenCalledWith(project.id, expect.any(Array));
+    dispatchScribeMessage({ type: "SCRIBE_MEDIA_URL", mediaId: "media-brag", url: "https://scribe.example/files/brag.mp4" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mediaInStore("media-brag")?.blob).toBe(cached);
+  });
+
+  it("drops the cached blob when a media is removed from the library", async () => {
+    const view = render(<App />);
+    await loadEmptyProject(view);
+    addLocalMediaToStore(localMedia());
+    await waitFor(() => expect(postedOfType("SCRIBE_MEDIA").length).toBe(1), { timeout: 3000 });
+    const current = useProjectStore.getState().project;
+    useProjectStore.setState({
+      project: { ...current, mediaLibrary: { ...current.mediaLibrary, items: [] }, modifiedAt: Date.now() },
+    });
+    await waitFor(() => expect(scribeMediaCache.dropScribeMediaBlob).toHaveBeenCalledWith("media-local"), { timeout: 3000 });
   });
 
   it("does not re-download when the blob is already present", async () => {
