@@ -49,6 +49,7 @@ import { desktopIngestAvailable, relinkFromFolder } from "../../services/desktop
 import { stockCreditText } from "../../services/stock-footage";
 import { useMediaCheckStore } from "../../stores/media-check-store";
 import { useProjectPanelStore } from "../../stores/project-panel-store";
+import { ImportSplitButton } from "./ImportSplitButton";
 import { useProjectPanelData } from "./project-panel/useProjectPanelData";
 import { MediaListView } from "./project-panel/MediaListView";
 import { MediaGridView } from "./project-panel/MediaGridView";
@@ -1316,7 +1317,7 @@ export const AssetsPanel: React.FC = () => {
               <div className="workspace-media-toolbar flex gap-1.5">
                 <label className="workspace-search"><MediaLibraryIcon name="search" /><Input ref={searchInputRef} aria-label={t("Search media")} placeholder={t("Search media")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
               </div>
-              <ShadcnButton variant="outline" className="workspace-import-big" onClick={triggerFileInput}><MediaLibraryIcon name="import" />{t("Import")}</ShadcnButton>
+              <ImportSplitButton onImportFromComputer={triggerFileInput} />
             </div>
             <div className="workspace-media-heading">
               <h2>{t("Project media")}</h2>
