@@ -484,7 +484,11 @@ const MediaThumbnail: React.FC<{
   const thumbnailIconSize = viewMode === "small" ? 16 : 24;
 
   return (
-    <div className="workspace-media-tile group relative flex flex-col">
+    <div
+      className="workspace-media-tile group relative flex flex-col"
+      draggable
+      onDragStart={onDragStart}
+    >
       {/* Thumbnail container */}
       <div
         role="button"
@@ -492,8 +496,6 @@ const MediaThumbnail: React.FC<{
         aria-label={t("Select media {name}", { name: item.name })}
         aria-pressed={isSelected}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
-        draggable
-        onDragStart={onDragStart}
         onClick={(e) => { onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}

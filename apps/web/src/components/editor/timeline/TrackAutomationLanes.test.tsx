@@ -102,4 +102,16 @@ describe("TrackAutomationRows", () => {
     fireEvent.pointerUp(window, { clientX: 100, clientY: 10 });
     expect(onCommit).not.toHaveBeenCalled();
   });
+
+  it("lets a media drag pass through to the timeline drop handling", () => {
+    const onDragOver = vi.fn();
+    const { container } = render(
+      <div onDragOver={onDragOver}>
+        <TrackAutomationRows track={track()} pixelsPerSecond={PPS} width={W} onCommit={vi.fn()} />
+      </div>,
+    );
+    const lane = container.querySelector('[data-automation-lane="volume"]') as HTMLElement;
+    fireEvent.dragOver(lane, { clientX: 100, dataTransfer: { types: ["application/json"] } });
+    expect(onDragOver).toHaveBeenCalledTimes(1);
+  });
 });

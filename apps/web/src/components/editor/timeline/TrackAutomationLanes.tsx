@@ -176,7 +176,6 @@ function AutomationLaneImpl({ track, lane, pixelsPerSecond, width, locked, onCom
       className="relative border-b border-border/50 bg-background-secondary/10 text-fg-muted"
       style={{ height, width, cursor: locked ? "not-allowed" : "crosshair", touchAction: "none" }}
       onPointerDown={pressSurface}
-      onDragOver={(e) => e.stopPropagation()}
     >
       <svg width={width} height={height} className="absolute inset-0" style={{ overflow: "visible", pointerEvents: "none" }}>
         <line x1={0} x2={width} y1={baseY} y2={baseY} stroke="currentColor" strokeOpacity={0.25} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
