@@ -35,6 +35,7 @@ import { PreviewTransportControls, PreviewTransportIcon } from "./PreviewTranspo
 import { PreviewFrameStatus } from "./PreviewFrameStatus";
 import { explainUndecodableVideo } from "./preview/undecodable-reason";
 import { hasShortcutFocus } from "../../services/keyboard-shortcuts";
+import { syncPlaybackStateFromClock } from "../../services/clock-playback-sync";
 import { ExportProgressOverlay } from "./ExportProgressOverlay";
 import { useProjectFonts } from "../../hooks/useProjectFonts";
 import { formatFrameTimecode } from "../../utils/frame-timecode";
@@ -3625,6 +3626,9 @@ export const Preview: React.FC = () => {
           useTimelineStore.getState().setPlayheadPosition(time);
         }
       },
+      // The clock is the part that actually advances time and sound: when it
+      // stops, the store (and the play button reading it) must stop too.
+      onStateChange: (state) => syncPlaybackStateFromClock(state),
     });
     return unsubscribe;
   }, [settings.frameRate, editingFrameDuration]);
@@ -5105,9 +5109,11 @@ export const Preview: React.FC = () => {
         }
       }
 
-      if (!isCurrentPlayback()) return () => {};
+      // A pause during startup orphans the video element (only this cleanup
+      // pauses it) and the clock, so stop both instead of returning a noop.
+      if (!isCurrentPlayback()) { cleanup(true); return () => {}; }
       await masterClock.play();
-      if (!isCurrentPlayback()) return () => {};
+      if (!isCurrentPlayback()) { cleanup(true); return () => {}; }
       audioGraph.startScheduler(getAudioClipsForScheduler);
       rafId = requestAnimationFrame(() => { drawFrame(); });
 
@@ -6023,6 +6029,9 @@ export const Preview: React.FC = () => {
       audioGraph.seekTo(playbackStartPosition);
       recordPlaybackEvent("clock-play-await", playbackStartPosition);
       await masterClock.play();
+      // A pause during the resume leaves this startup orphaned: the effect
+      // cleanup already ran, so do not arm the scheduler or the frame loop.
+      if (!isActive) return;
       recordPlaybackEvent("clock-playing", playbackStartPosition);
       audioGraph.startScheduler(getAudioClipsForScheduler);
 

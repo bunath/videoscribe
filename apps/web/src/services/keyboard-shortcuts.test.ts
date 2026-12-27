@@ -69,15 +69,45 @@ describe("editor keyboard shortcut dispatch", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("lets native buttons receive Space and arrow navigation", () => {
+  it("lets native buttons receive Space activation", () => {
     const play = listen("playback.playPause");
-    const step = listen("playback.frameForward");
     const button = document.createElement("button");
     document.body.append(button);
     press(" ", { code: "Space" }, button);
-    press("ArrowRight", {}, button);
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it("steps frames with arrows from a focused button", () => {
+    const back = listen("playback.frameBack");
+    const step = listen("playback.frameForward");
+    const play = listen("playback.playPause");
+    const button = document.createElement("button");
+    document.body.append(button);
+    press("ArrowRight", {}, button);
+    press("ArrowLeft", {}, button);
+    expect(step).toHaveBeenCalledOnce();
+    expect(back).toHaveBeenCalledOnce();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("keeps native arrow navigation in tabs and roving-tabindex groups", () => {
+    const step = listen("playback.frameForward");
+    document.body.innerHTML =
+      '<div role="tablist"><div role="tab" tabindex="0">Clips</div></div>' +
+      '<div role="toolbar"><button>Bold</button></div>';
+    press("ArrowRight", {}, document.querySelector('[role="tab"]')!);
+    press("ArrowRight", {}, document.querySelector('[role="toolbar"] button')!);
     expect(step).not.toHaveBeenCalled();
+  });
+
+  it("keeps arrows native inside text fields", () => {
+    const step = listen("playback.frameForward");
+    const back = listen("playback.frameBack");
+    document.body.innerHTML = '<input /><textarea></textarea>';
+    press("ArrowRight", {}, document.querySelector("input")!);
+    press("ArrowLeft", {}, document.querySelector("textarea")!);
+    expect(step).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
   });
 
   it("keeps frame navigation available on a focused timeline clip", () => {

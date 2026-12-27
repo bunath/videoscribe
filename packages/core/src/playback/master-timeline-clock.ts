@@ -27,6 +27,9 @@ export class MasterTimelineClock {
   private subscribers: Set<ClockSubscriber> = new Set();
   private animationFrameId: number | null = null;
 
+  /** Bumped by every stop request so a play still awaiting its resume aborts instead of reviving the clock. */
+  private generation = 0;
+
   private frameRate: number;
   private frameDuration: number;
 
@@ -118,9 +121,14 @@ export class MasterTimelineClock {
   async play(): Promise<void> {
     if (this.state === "playing") return;
 
+    const generation = this.generation;
     if (this.audioContext.state === "suspended") {
       await this.audioContext.resume();
     }
+
+    // A pause, stop or dispose requested while the resume was pending wins:
+    // starting now would leave the clock running after playback stopped.
+    if (generation !== this.generation) return;
 
     this.startTimelineTime = this.pausedAt;
     this.startAudioContextTime = this.audioContext.currentTime;
@@ -131,6 +139,7 @@ export class MasterTimelineClock {
   }
 
   pause(): void {
+    this.generation += 1;
     if (this.state !== "playing") return;
 
     this.pausedAt = this.currentTime;
@@ -141,6 +150,7 @@ export class MasterTimelineClock {
   }
 
   stop(): void {
+    this.generation += 1;
     this.pausedAt = 0;
     this.state = "stopped";
 
@@ -235,6 +245,7 @@ export class MasterTimelineClock {
   }
 
   dispose(): void {
+    this.generation += 1;
     this.stopUpdateLoop();
     this.subscribers.clear();
     this.state = "stopped";

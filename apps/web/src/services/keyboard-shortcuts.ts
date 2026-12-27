@@ -106,7 +106,13 @@ export function hasShortcutFocus(event: KeyboardEvent): boolean {
   if (control) {
     const timelineItem = control.matches('[role="button"]:not(button)') && control.closest('[data-tour="timeline"]');
     if ([" ", "Enter"].includes(event.key)) return false;
-    if (!timelineItem && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return false;
+    // Frame-step arrows keep working from a focused button or link: after
+    // clicking Play (or any panel button) the arrows still move the playhead.
+    // Tabs and roving-tabindex groups keep their native arrow navigation.
+    const keepsArrows = control.matches('[role="tab"]') ||
+      control.closest('[role="tablist"], [role="toolbar"], [role="menubar"]');
+    if (!timelineItem && keepsArrows && ["ArrowLeft", "ArrowRight"].includes(event.key)) return false;
+    if (!timelineItem && ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return false;
   }
   return true;
 }
