@@ -77,7 +77,7 @@ export interface ExportSettings {
 }
 
 export interface ExportProgress {
-  phase: "preparing" | "rendering" | "encoding" | "muxing" | "complete";
+  phase: "preparing" | "rendering" | "encoding" | "muxing" | "sending" | "complete";
   progress: number;
   currentFrame: number;
   totalFrames: number;

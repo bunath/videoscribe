@@ -87,6 +87,14 @@ export interface EncoderBackend {
    */
   setHdrLightLevel?(level: { maxCll: number; maxFall: number }): void;
   finalize(): Promise<void>;
+  /**
+   * Closes the destination stream after finalize(). The engine calls it
+   * outside the muxing watchdog: closing the destination can take unbounded
+   * time (a host transfer waits for the shell to confirm the save), while
+   * finalize() itself stays bounded. Backends that close the destination
+   * inside finalize() (native ffmpeg) omit it.
+   */
+  closeDestination?(): Promise<void>;
   abort(): Promise<void>;
 }
 

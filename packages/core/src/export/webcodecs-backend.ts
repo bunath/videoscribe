@@ -55,6 +55,10 @@ export class WebCodecsBackend implements EncoderBackend {
   private readonly strictHardwareAcceleration: boolean;
   private readonly videoCodecPreference?: VideoCodecName[];
   private output: OutputInstance | null = null;
+  /** True once output.finalize() returned, so abort() skips a second cancel. */
+  private outputFinalized = false;
+  /** True once abort() ran, so a second call (catch then finally) is a no-op. */
+  private abortAttempted = false;
   private videoSource: VideoSampleSourceInstance | null = null;
   private audioSource: AudioBufferSourceInstance | null = null;
   private writableStream: FileSystemWritableFileStream | null = null;
@@ -487,6 +491,7 @@ export class WebCodecsBackend implements EncoderBackend {
       this.packetSource?.close();
     }
     await this.output?.finalize();
+    this.outputFinalized = true;
     if (!this.smartEnabled && this.encodedVideoFrames !== this.submittedVideoFrames) {
       throw new Error(`The video encoder produced ${this.encodedVideoFrames} of ${this.submittedVideoFrames} frames. Retry with a lower resolution or a different codec.`);
     }
@@ -512,14 +517,28 @@ export class WebCodecsBackend implements EncoderBackend {
         this.bytesWritten += chunk.byteLength;
       }
     }
+  }
+
+  /**
+   * Closes the destination stream. Kept apart from finalize() because the
+   * close can hand the finished file to a host transfer that takes far longer
+   * than the muxing watchdog allows, so the engine runs it unwatched.
+   */
+  async closeDestination(): Promise<void> {
     await this.writableStream?.close();
   }
 
   async abort(): Promise<void> {
+    if (this.abortAttempted) return;
+    this.abortAttempted = true;
     for (const release of this.pendingFrameReleases) release();
     // Output.cancel force-closes each attached source. A subsequent source.close
-    // asks WebCodecs to flush that already-closed encoder.
-    try { await this.output?.cancel(); } catch {}
+    // asks WebCodecs to flush that already-closed encoder. Skip the cancel
+    // once the output is finalized: it only logs "Output has already been
+    // finalized." and the destination is released by the caller.
+    if (!this.outputFinalized) {
+      try { await this.output?.cancel(); } catch {}
+    }
     try { if (this.encoder && this.encoder.state !== "closed") this.encoder.close(); } catch {}
     this.encoder = null;
     try {

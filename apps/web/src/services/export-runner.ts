@@ -136,7 +136,11 @@ export async function runAudioExportToWritable(
 }
 
 function progressPhaseLabel(phase: string): string {
-  return phase === "complete" ? "Complete!" : `${phase}...`;
+  if (phase === "complete") return "Complete!";
+  // The destination close hands the finished file to the host: inside Scribe
+  // that transfer is the slow step, so it gets its own label.
+  if (phase === "sending") return SCRIBE_EMBEDDED ? "Envoi vers Scribe…" : "Sending…";
+  return `${phase}...`;
 }
 
 function triggerAnchorDownload(data: Blob, filename: string, onRelease?: () => void): void {

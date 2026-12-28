@@ -1,5 +1,6 @@
 import React from "react";
 import { useTimelineStore } from "../../../stores/timeline-store";
+import { useUIStore } from "../../../stores/ui-store";
 
 interface PlayheadProps {
   position?: number;
@@ -22,7 +23,12 @@ export const Playhead: React.FC<PlayheadProps> = ({
 }) => {
   const position = useTimelineStore(state => suppliedPosition ?? (phone ? 0 : state.playheadPosition));
   const pixelPosition = position * pixelsPerSecond - scrollX;
+  // The playhead line sits above the preview workspace at z-50, so it draws
+  // across the export overlay and dialogs while an export runs. Hide it
+  // until the export finishes instead of fighting stacking contexts.
+  const isExporting = useUIStore((state) => state.exportState.isExporting);
 
+  if (isExporting) return null;
   if (pixelPosition < 0) return null;
 
   if (phone) return <div className="mobile-timeline-playhead" aria-hidden="true" style={{ height: phoneHeight }}><span /></div>;

@@ -176,6 +176,7 @@ export interface ExportProgress {
     | "rendering"
     | "encoding"
     | "muxing"
+    | "sending"
     | "complete";
   readonly progress: number;
   readonly estimatedTimeRemaining: number;

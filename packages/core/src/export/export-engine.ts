@@ -638,6 +638,22 @@ export class ExportEngine {
         externalEncoder ? null : undefined,
       );
 
+      // Closing the destination can take far longer than the muxing watchdog
+      // allows (a host transfer waits for the shell to confirm the save), so
+      // it runs unwatched, with its own progress step. Backends without a
+      // separate destination close already closed it inside finalize().
+      if (backend.closeDestination) {
+        yield this.createProgress(
+          "sending",
+          RENDER_PROGRESS_SHARE + 0.02,
+          totalFrames,
+          totalFrames,
+          backend.getBytesWritten(),
+        );
+        checkCancelled();
+        await backend.closeDestination();
+      }
+
       yield this.createProgress(
         "complete",
         1,
@@ -821,7 +837,7 @@ export class ExportEngine {
       const cancel = () => finish(this.createError("CANCELLED", "Export cancelled by user", phase));
       const timer = timeoutMs === null ? undefined : setTimeout(() => finish(this.createError(
         "FRAME_ENCODE_FAILED",
-        "The video export stopped responding. Retry with a lower resolution or a different codec.",
+        `The video export stopped responding (${phase}, no progress for ${Math.round(timeoutMs / 1000)} s). Retry with a lower resolution or a different codec.`,
         phase,
       )), timeoutMs);
       signal.addEventListener("abort", cancel, { once: true });

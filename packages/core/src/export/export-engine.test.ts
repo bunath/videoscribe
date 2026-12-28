@@ -623,6 +623,21 @@ describe("ExportEngine", () => {
           error: { message: expect.stringContaining("stopped responding") },
         });
       });
+
+      it("does not abort a slow destination close after finalize", async () => {
+        vi.useFakeTimers();
+        let releaseClose!: () => void;
+        const closeDestination = vi.fn(() => new Promise<void>((resolve) => { releaseClose = resolve; }));
+        const { release, finalizeCalled } = installSlowFinalize({ closeDestination });
+        const pending = drainVideoExport();
+        await vi.waitFor(() => expect(finalizeCalled).toHaveBeenCalled());
+        release();
+        await vi.waitFor(() => expect(closeDestination).toHaveBeenCalled());
+        await vi.advanceTimersByTimeAsync(60_000);
+        releaseClose();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(await pending).toMatchObject({ success: true });
+      });
     });
 
     it("should render long export audio in chunks and clear cached audio", async () => {
