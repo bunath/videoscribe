@@ -52,6 +52,8 @@ describe("media tile dragstart (Import tab)", () => {
     const { container } = render(<AssetsPanel />);
     const img = container.querySelector(".workspace-media-thumbnail img") as HTMLElement;
     expect(img).toBeTruthy();
+    // The image itself must not start a native image drag: the tile owns the drag.
+    expect(img.getAttribute("draggable")).toBe("false");
     const dt = new RecordingDataTransfer();
     fireEvent.dragStart(img, { dataTransfer: dt });
     expect(dt.store.get("application/json")).toBe(JSON.stringify({ mediaId: "vid" }));

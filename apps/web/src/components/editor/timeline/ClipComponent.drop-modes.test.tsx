@@ -68,6 +68,21 @@ describe("timeline clip drop modes (real project store)", () => {
     expect(spans()).toEqual([[0, 4], [5, 9], [10, 14]]);
   });
 
+  it("settles a quick drag at the release point even when no live move flushed yet", async () => {
+    render(<Timeline />);
+    const button = screen.getAllByRole("button", { name: "Select clip Source.mp4" })[0];
+    fireEvent.mouseDown(button, { button: 0, clientX: 20, clientY: 20 });
+    // One move past the threshold, then release at once: the RAF live move
+    // never ran, so the release itself must place the clip.
+    fireEvent.mouseMove(window, { buttons: 1, clientX: 220, clientY: 20 });
+    await act(async () => { fireEvent.mouseUp(window, { button: 0, clientX: 220, clientY: 20 }); });
+    await waitFor(() => expect(useProjectStore.getState().getClip("a")?.startTime).toBe(4));
+    await waitFor(() => expect(document.querySelector(".cursor-grabbing")).toBeNull());
+    noOverlap();
+    expect(spans()).toEqual([[4, 8], [8, 9], [10, 14]]);
+    expect(useProjectStore.getState().actionHistory.getDisplayHistory()).toHaveLength(1);
+  });
+
   it("inserts with Cmd held, rippling later clips, and undoes in one step", async () => {
     await dragA({ metaKey: true });
     noOverlap();

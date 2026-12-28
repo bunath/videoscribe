@@ -59,7 +59,7 @@ import {
 } from "../../utils/linked-caption-edit";
 import { applyTrackSelect, trackSelectDirection, useTimelineNavTools } from "./timeline/useTimelineNavTools";
 import { editTimelineSelection, moveLinkedTimelineClips, trimLinkedTimelineClips } from "../../services/linked-timeline-edit";
-import { mediaIdForTimelineDrop, readTimelineDrop } from "./timeline-drop";
+import { mediaIdForTimelineDrop, readDropFromDragStore, readTimelineDrop } from "./timeline-drop";
 import { getEditableTimelineSelection, getLinkedTimelineSelection } from "../../utils/linked-timeline-selection";
 import { StereoOutputMeters } from "./timeline/StereoOutputMeters";
 import { MediaLibraryIcon } from "../../icons/media-library";
@@ -1189,7 +1189,7 @@ export const Timeline: React.FC<{ onOpenMedia?: () => void }> = ({ onOpenMedia }
               }
 
               // Internal drag: Mon média, stock bank, disk browser, sequences.
-              const payload = readTimelineDrop(e.dataTransfer);
+              const payload = readTimelineDrop(e.dataTransfer) ?? readDropFromDragStore();
               if (!payload) return;
               if ("sequenceId" in payload) {
                 void placeSequenceOnTimeline(payload.sequenceId, undefined, snappedTime);

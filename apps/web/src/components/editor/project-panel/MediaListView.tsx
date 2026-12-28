@@ -31,6 +31,7 @@ export interface MediaListViewProps {
   onAddToTimeline: (item: MediaItem) => void;
   onDelete: (item: MediaItem) => void;
   onDragStart: (event: React.DragEvent, item: MediaItem) => void;
+  onDragEnd?: () => void;
 }
 
 const TypeIcon: React.FC<{ item: MediaItem }> = ({ item }) => {
@@ -156,6 +157,7 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
   onAddToTimeline,
   onDelete,
   onDragStart,
+  onDragEnd,
 }) => {
   const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -220,7 +222,7 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
         return (
           <span className="flex min-w-0 items-center gap-1.5">
             {item.thumbnailUrl ? (
-              <img src={item.thumbnailUrl} alt="" className="h-[16px] w-[26px] shrink-0 rounded-[2px] object-cover" loading="lazy" />
+              <img src={item.thumbnailUrl} alt="" draggable={false} className="h-[16px] w-[26px] shrink-0 rounded-[2px] object-cover" loading="lazy" />
             ) : (
               <TypeIcon item={item} />
             )}
@@ -333,6 +335,7 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
                     onDragStart(event, item);
                     writeMediaDrag(event.dataTransfer, item.id);
                   }}
+                  onDragEnd={onDragEnd}
                   onClick={(event) => {
                     if (selectedBins.length) useProjectPanelStore.getState().setSelectedBins([]);
                     onSelectItem(item, event, orderedItemIds);

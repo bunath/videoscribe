@@ -5,6 +5,7 @@ import { downloadStockFootage } from "../../services/stock-footage";
 import type { OpenReelBrowserEntry } from "../../types/global";
 import { importBrowserEntry } from "../../services/media-browser";
 import { useProjectStore } from "../../stores/project-store";
+import { useUIStore } from "../../stores/ui-store";
 
 /** MIME shared by every drag payload the timeline accepts. */
 export const TIMELINE_DROP_MIME = "application/json";
@@ -98,6 +99,18 @@ export function readTimelineDrop(
       ...(data.sourceMonitor === true ? { component } : {}),
     };
   }
+  return null;
+}
+
+/**
+ * Read the dragged media from the drag store. The store is written at
+ * dragstart and cleared at dragend, so it still carries the media id
+ * when the DataTransfer payload did not survive the native drag session.
+ */
+export function readDropFromDragStore(): TimelineDropPayload | null {
+  const dragData = useUIStore.getState().dragData;
+  const mediaId = dragData?.mediaId;
+  if (typeof mediaId === "string" && mediaId.trim()) return { mediaId };
   return null;
 }
 

@@ -42,6 +42,7 @@ class ChromiumDataTransfer {
 }
 
 beforeEach(() => {
+  useUIStore.getState().endDrag();
   const project = useProjectStore.getState().project;
   useProjectStore.setState({
     project: {
@@ -85,6 +86,21 @@ describe("media drag from the Import tab onto a video track", () => {
     expect(dt.dropEffect).toBe("copy");
     expect(view.getByText("Drop to add clip")).toBeTruthy();
 
+    dt.phase = "drop";
+    fireEvent.drop(lane, { clientX: 100, dataTransfer: dt });
+    expect(onDropMedia).toHaveBeenCalledTimes(1);
+    expect(onDropMedia.mock.calls[0][0]).toBe("video-track");
+    expect(onDropMedia.mock.calls[0][1]).toBe("vid");
+  });
+
+  it("drops the media from the drag store when the DataTransfer payload is lost", () => {
+    const onDropMedia = vi.fn();
+    const view = renderLane(makeTrack("video", "Main"), onDropMedia);
+    const lane = view.container.querySelector('[data-track-lane="video-track"]')!;
+    // The native drag session lost the payload before the drop: the drag
+    // store is the only remaining source of the dragged media.
+    useUIStore.getState().startDrag("media", { mediaId: "vid", mediaType: "video" });
+    const dt = new ChromiumDataTransfer();
     dt.phase = "drop";
     fireEvent.drop(lane, { clientX: 100, dataTransfer: dt });
     expect(onDropMedia).toHaveBeenCalledTimes(1);

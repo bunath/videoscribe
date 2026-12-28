@@ -285,6 +285,7 @@ const MediaThumbnail: React.FC<{
   onDelete: () => void;
   onReplace: () => void;
   onDragStart: (e: React.DragEvent) => void;
+  onDragEnd: (e: React.DragEvent) => void;
   onAddToTimeline: () => void;
   /** Single-click / Enter: preview the item big in the Program monitor.
    * Modifier-clicks (Ctrl/Cmd/Shift) only change the selection. */
@@ -300,6 +301,7 @@ const MediaThumbnail: React.FC<{
   onDelete,
   onReplace,
   onDragStart,
+  onDragEnd,
   onAddToTimeline,
   onOpenInSource,
   onKieAI,
@@ -368,6 +370,7 @@ const MediaThumbnail: React.FC<{
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
         draggable
         onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
         onClick={(e) => { onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -376,7 +379,7 @@ const MediaThumbnail: React.FC<{
         {/* Small thumbnail */}
         <div className="w-12 h-8 rounded-md bg-bg-2 relative overflow-hidden flex-shrink-0">
           {item.thumbnailUrl ? (
-            <img src={item.thumbnailUrl} alt={item.name} className="w-full h-full object-cover" />
+            <img src={item.thumbnailUrl} alt={item.name} draggable={false} className="w-full h-full object-cover" />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
               <Icon size={14} className={iconColor} />
@@ -488,6 +491,7 @@ const MediaThumbnail: React.FC<{
       className="workspace-media-tile group relative flex flex-col"
       draggable
       onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
     >
       {/* Thumbnail container */}
       <div
@@ -517,6 +521,7 @@ const MediaThumbnail: React.FC<{
                 src={item.thumbnailUrl || thumbnailState.imageUrl || undefined}
                 alt=""
                 aria-hidden="true"
+                draggable={false}
                 className="h-full w-full object-cover"
               />
             )}
@@ -533,6 +538,7 @@ const MediaThumbnail: React.FC<{
           <img
             src={item.thumbnailUrl || thumbnailState.imageUrl || undefined}
             alt={item.name}
+            draggable={false}
             className="w-full h-full object-cover"
           />
         ) : thumbnailState.waiting ? (
@@ -687,6 +693,7 @@ interface MediaRowHandlers {
   remove: (id: string) => void;
   replace: (id: string) => void;
   dragStart: (e: React.DragEvent, item: MediaItem) => void;
+  dragEnd: () => void;
   addToTimeline: (item: MediaItem) => void;
   openInSource: (id: string) => void;
   kieAI: (item: MediaItem) => void;
@@ -715,6 +722,7 @@ const MediaThumbnailRow = React.memo(function MediaThumbnailRow({
       onDelete={() => handlers.remove(item.id)}
       onReplace={() => handlers.replace(item.id)}
       onDragStart={(e) => handlers.dragStart(e, item)}
+      onDragEnd={handlers.dragEnd}
       onAddToTimeline={() => handlers.addToTimeline(item)}
       onOpenInSource={() => handlers.openInSource(item.id)}
       onKieAI={item.type === "image" && !item.isPending && !item.kieaiError ? () => handlers.kieAI(item) : undefined}
@@ -841,9 +849,10 @@ export const AssetsPanel: React.FC = () => {
   const retryTask = useKieAIStore((state) => state.retryTask);
 
   // UI store
-  const { select, startDrag } = useUIStore(useShallow((state) => ({
+  const { select, startDrag, endDrag } = useUIStore(useShallow((state) => ({
     select: state.select,
     startDrag: state.startDrag,
+    endDrag: state.endDrag,
   })));
 
   // Count missing assets
@@ -1134,6 +1143,9 @@ export const AssetsPanel: React.FC = () => {
         "application/json",
         JSON.stringify({ mediaId: item.id }),
       );
+      // Plain text stays readable even when custom MIME types are lost
+      // mid-drag, so the drop target can still identify the media.
+      e.dataTransfer.setData("text/plain", item.id);
       writeMediaDrag(e.dataTransfer, item.id);
       e.dataTransfer.effectAllowed = "copyMove";
       startDrag("media", { mediaId: item.id, mediaType: item.type });
@@ -1277,7 +1289,7 @@ export const AssetsPanel: React.FC = () => {
   // Latest-callback bridge: the handlers object keeps one identity for the panel's lifetime.
   const rowCallbacks = {
     select: handleSelectItem, remove: handleDeleteItem, replace: handleReplaceAsset,
-    dragStart: handleItemDragStart, addToTimeline: handleAddToTimeline,
+    dragStart: handleItemDragStart, dragEnd: endDrag, addToTimeline: handleAddToTimeline,
     openInSource: handlePreviewMedia, kieAI: handleOpenKieAI, retryKieAI: handleRetryKieAI,
   };
   const rowCallbacksRef = useRef(rowCallbacks);
@@ -1289,6 +1301,7 @@ export const AssetsPanel: React.FC = () => {
     remove: (id) => { void rowCallbacksRef.current.remove(id); },
     replace: (id) => { void rowCallbacksRef.current.replace(id); },
     dragStart: (e, item) => rowCallbacksRef.current.dragStart(e, item),
+    dragEnd: () => rowCallbacksRef.current.dragEnd(),
     addToTimeline: (item) => { void rowCallbacksRef.current.addToTimeline(item); },
     openInSource: (id) => { void rowCallbacksRef.current.openInSource(id); },
     kieAI: (item) => { void rowCallbacksRef.current.kieAI(item); },
@@ -1381,6 +1394,7 @@ export const AssetsPanel: React.FC = () => {
                     onAddToTimeline={(item) => handleAddToTimeline(item)}
                     onDelete={(item) => handleDeleteItem(item.id)}
                     onDragStart={(event, item) => handleItemDragStart(event, item)}
+                    onDragEnd={endDrag}
                   />
                 )}
               </div>

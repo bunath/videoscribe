@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem } from "@openreel/core";
 import { createEmptyProject } from "../../stores/project/project-helpers";
 import { useProjectStore } from "../../stores/project-store";
+import { useUIStore } from "../../stores/ui-store";
 import type { OpenverseMedia } from "../../services/openverse";
 import { downloadOpenverseMedia } from "../../services/openverse";
 import type { StockFootage } from "../../services/stock-footage";
@@ -12,6 +13,7 @@ import {
   importBrowserEntryForDrop,
   importStockForDrop,
   mediaIdForTimelineDrop,
+  readDropFromDragStore,
   readTimelineDrop,
   writeBrowserEntryDrop,
   writeStockDrop,
@@ -149,6 +151,7 @@ function libraryItem(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useUIStore.getState().endDrag();
   useProjectStore.setState(original);
   useProjectStore.getState().loadProject(createEmptyProject("Drop test"));
 });
@@ -217,6 +220,22 @@ describe("timeline drop payload", () => {
     const unknown = makeDataTransfer();
     unknown.setData("application/json", JSON.stringify({ nope: true }));
     expect(readTimelineDrop(unknown)).toBeNull();
+  });
+});
+
+describe("readDropFromDragStore", () => {
+  it("returns the media id from the drag store", () => {
+    useUIStore.getState().startDrag("media", { mediaId: "media-1", mediaType: "video" });
+    expect(readDropFromDragStore()).toEqual({ mediaId: "media-1" });
+  });
+
+  it("returns null when no drag is in progress", () => {
+    expect(readDropFromDragStore()).toBeNull();
+  });
+
+  it("returns null when the drag data carries no media id", () => {
+    useUIStore.getState().startDrag("clip", { clipId: "clip-1" });
+    expect(readDropFromDragStore()).toBeNull();
   });
 });
 

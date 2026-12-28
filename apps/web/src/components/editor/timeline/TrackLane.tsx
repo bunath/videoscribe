@@ -36,7 +36,7 @@ import { dropSourceRange } from "../../../services/source-monitor-commands";
 import { mediaDisplayDuration } from "@openreel/core";
 import { phoneTrackLayout } from "../mobile/mobile-timeline-layout";
 import { placeSequenceOnTimeline } from "../../../services/sequence-commands";
-import { mediaIdForTimelineDrop, readTimelineDrop } from "../timeline-drop";
+import { mediaIdForTimelineDrop, readDropFromDragStore, readTimelineDrop } from "../timeline-drop";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
@@ -331,7 +331,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       }
 
       // Internal drag: Mon média, stock bank, disk browser, sequences, source monitor.
-      const payload = readTimelineDrop(e.dataTransfer);
+      const payload = readTimelineDrop(e.dataTransfer) ?? readDropFromDragStore();
       if (!payload) return;
       const rect = laneRef.current?.getBoundingClientRect();
       if (!rect) return;
