@@ -21,6 +21,9 @@ export interface ExportRunnerState {
   phase: string;
   error: string | null;
   complete: boolean;
+  downloadable: RetainedScribeExport | null;
+  downloadError: string | null;
+  downloadedFilename: string | null;
 }
 
 type ExportContainer = "mp4" | "webm" | "mov" | "mxf" | "mkv" | "wav" | "ac3" | "ec3";
@@ -300,12 +303,22 @@ async function createScribeOpfsExportWritable(
     async truncate(size: number) { await writable.truncate(size); },
     async close() {
       await writable.close();
+      // A sent file is kept for the PC download offered after the export:
+      // only a failed send deletes the temp file, so no download is ever
+      // offered for a file Scribe did not save.
+      let sent = false;
       try {
         const file = await fileHandle.getFile();
         if (!file.size) throw new Error("L’export a produit un fichier vide.");
         await sendScribeExport(new File([file], filename, { type: mime, lastModified: Date.now() }));
+        sent = true;
+        try {
+          retainScribeExport({ filename, size: file.size, opfsName: tmpName, blob: null });
+        } catch (error) {
+          console.warn("[scribe-export] finished file kept on disk but not offered for download", error);
+        }
       } finally {
-        await root.removeEntry(tmpName).catch(() => undefined);
+        if (!sent) await root.removeEntry(tmpName).catch(() => undefined);
       }
     },
     async abort() {
@@ -332,6 +345,74 @@ function sendScribeExport(file: File): Promise<void> {
     window.addEventListener("message", onMessage);
     window.parent.postMessage({ type: "SCRIBE_EXPORT", requestId, name: file.name, size: file.size, blob: file }, window.location.origin);
   });
+}
+
+/** A finished Scribe export kept for the PC download offered afterwards. */
+export interface RetainedScribeExport {
+  filename: string;
+  size: number;
+}
+
+interface RetainedScribeExportEntry extends RetainedScribeExport {
+  opfsName: string | null;
+  blob: Blob | null;
+}
+
+let retainedScribeExport: RetainedScribeExportEntry | null = null;
+
+export function getRetainedScribeExport(): RetainedScribeExport | null {
+  return retainedScribeExport
+    ? { filename: retainedScribeExport.filename, size: retainedScribeExport.size }
+    : null;
+}
+
+function removeRetainedOpfsEntry(entry: RetainedScribeExportEntry): void {
+  if (!entry.opfsName) return;
+  const opfsName = entry.opfsName;
+  void getOpfsRoot()
+    .then((root) => root?.removeEntry(opfsName).catch(() => undefined))
+    .catch(() => undefined);
+}
+
+export function discardRetainedScribeExport(): void {
+  const entry = retainedScribeExport;
+  retainedScribeExport = null;
+  if (entry) removeRetainedOpfsEntry(entry);
+}
+
+function retainScribeExport(entry: RetainedScribeExportEntry): void {
+  const previous = retainedScribeExport;
+  retainedScribeExport = entry;
+  if (previous) removeRetainedOpfsEntry(previous);
+}
+
+async function readRetainedOpfsFile(entry: RetainedScribeExportEntry): Promise<File> {
+  const root = await getOpfsRoot();
+  if (!root || !entry.opfsName) throw new Error("Le fichier exporté n'est plus disponible.");
+  const handle = (await root.getFileHandle(entry.opfsName)) as OpfsWriteHandle;
+  const file = await handle.getFile();
+  return new File([file], entry.filename, { type: file.type, lastModified: Date.now() });
+}
+
+/**
+ * Downloads the retained Scribe export to the PC. The Scribe save already
+ * succeeded, so a download failure only clears the offer, never the save.
+ */
+export async function downloadRetainedScribeExport(): Promise<RetainedScribeExport> {
+  const entry = retainedScribeExport;
+  if (!entry) throw new Error("Aucun export à télécharger.");
+  let file: File;
+  try {
+    file = entry.blob
+      ? new File([entry.blob], entry.filename, { type: entry.blob.type, lastModified: Date.now() })
+      : await readRetainedOpfsFile(entry);
+  } catch (error) {
+    discardRetainedScribeExport();
+    throw error;
+  }
+  triggerAnchorDownload(file, entry.filename, () => removeRetainedOpfsEntry(entry));
+  retainedScribeExport = null;
+  return { filename: entry.filename, size: entry.size };
 }
 
 function createBufferedDownloadWritable(
@@ -379,8 +460,14 @@ function createBufferedDownloadWritable(
       checkOpen();
       if (!length) throw new Error("Export produced an empty file");
       const output = new Blob([buffer.subarray(0, length)], { type: mime });
-      if (scribeDelivery) await sendScribeExport(new File([output], filename, { type: mime, lastModified: Date.now() }));
-      else triggerAnchorDownload(output, filename);
+      if (scribeDelivery) {
+        await sendScribeExport(new File([output], filename, { type: mime, lastModified: Date.now() }));
+        try {
+          retainScribeExport({ filename, size: output.size, opfsName: null, blob: output });
+        } catch (error) {
+          console.warn("[scribe-export] finished file kept in memory but not offered for download", error);
+        }
+      } else triggerAnchorDownload(output, filename);
       finished = true;
       buffer = new Uint8Array(0);
     },
@@ -498,6 +585,9 @@ const INITIAL_STATE: ExportRunnerState = {
   phase: "",
   error: null,
   complete: false,
+  downloadable: null,
+  downloadError: null,
+  downloadedFilename: null,
 };
 
 interface ExportRunnerOptions {
@@ -522,6 +612,8 @@ interface UseExportRunner {
   failExport: (error: unknown) => void;
   cancel: () => void;
   resetError: () => void;
+  downloadExport: () => Promise<void>;
+  resetExport: () => void;
 }
 
 export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
@@ -546,12 +638,17 @@ export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
     epoch.current += 1;
     cancelled.current = false;
     activeWritable.current = writable ?? null;
+    // A new export supersedes the previous PC download offer.
+    discardRetainedScribeExport();
     setState({
       isExporting: true,
       progress: 0,
       phase: "Initializing...",
       error: null,
       complete: false,
+      downloadable: null,
+      downloadError: null,
+      downloadedFilename: null,
     });
     const startedEpoch = epoch.current;
     return () => {
@@ -577,7 +674,12 @@ export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
   const finishExportSoon = useCallback(() => {
     const completedEpoch = epoch.current;
     resetTimer.current = setTimeout(() => {
-      if (epoch.current === completedEpoch) setState(INITIAL_STATE);
+      if (epoch.current === completedEpoch) {
+        // The timed reset also drops the PC download offer: no UI offers it
+        // once the state resets, and a newer export already dropped its own.
+        discardRetainedScribeExport();
+        setState(INITIAL_STATE);
+      }
     }, 2000);
   }, []);
 
@@ -663,7 +765,7 @@ export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
           if (note) toast.info(translateNow("Export finished"), note);
           reportExportLoudness(finalResult.stats?.loudness);
           activeWritable.current = null;
-          setState((prev) => ({ ...prev, isExporting: false, progress: 100, complete: true, phase: "Saved!" }));
+          setState((prev) => ({ ...prev, isExporting: false, progress: 100, complete: true, phase: "Saved!", downloadable: getRetainedScribeExport(), downloadError: null }));
           onExported?.(videoSettings);
         } else {
           if (finalResult?.error?.code === "CANCELLED") throw new DOMException("Export cancelled", "AbortError");
@@ -776,8 +878,24 @@ export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
     epoch.current += 1;
     cancelled.current = true;
     void activeWritable.current?.abort().catch(() => undefined);
+    discardRetainedScribeExport();
     const engine = getExportEngine();
     engine.cancel();
+    setState(INITIAL_STATE);
+  }, []);
+
+  const downloadExport = useCallback(async () => {
+    try {
+      const downloaded = await downloadRetainedScribeExport();
+      setState((prev) => ({ ...prev, downloadable: null, downloadError: null, downloadedFilename: downloaded.filename }));
+    } catch (error) {
+      // The Scribe save already succeeded: only the download offer changes.
+      setState((prev) => ({ ...prev, downloadable: getRetainedScribeExport(), downloadError: error instanceof Error ? error.message : "Téléchargement impossible" }));
+    }
+  }, []);
+
+  const resetExport = useCallback(() => {
+    discardRetainedScribeExport();
     setState(INITIAL_STATE);
   }, []);
 
@@ -799,5 +917,7 @@ export function useExportRunner(options: ExportRunnerOptions): UseExportRunner {
     failExport,
     cancel,
     resetError,
+    downloadExport,
+    resetExport,
   };
 }

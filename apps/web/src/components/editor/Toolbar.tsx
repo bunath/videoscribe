@@ -28,6 +28,7 @@ import { addDialogExportToQueue, isExportQueueBusy } from "../../stores/export-q
 import { getUseExportPreviews } from "../../services/export-queue/export-queue-activity";
 import { deriveSourceExportMatch } from "../../services/export-source-match";
 import { useExportRunner, extForFormat, exportFilename, type ExportDeliveryMode } from "../../services/export-runner";
+import { formatBytes } from "../../services/video-compressor";
 import { HistoryPanel } from "./inspector/HistoryPanel";
 import { CollaboratorAvatars } from "./CollaboratorAvatars";
 import { connectionOf, useCollabStore } from "../../services/collab/collab-store";
@@ -67,6 +68,10 @@ const SIZE_PRESETS: Array<{ label: string; width: number; height: number }> = [
 export const Toolbar: React.FC = () => {
   const t = useT();
   const [scribeExportOpen, setScribeExportOpen] = useState(false);
+  const scribeExportOpenRef = useRef(false);
+  useEffect(() => {
+    scribeExportOpenRef.current = scribeExportOpen;
+  }, [scribeExportOpen]);
   const [scribeMediaPreparation, setScribeMediaPreparation] = useState<{ percent: number; currentName: string; currentBytes: number; totalBytes: number } | null>(null);
   const [scribeExportError, setScribeExportError] = useState("");
   const [pendingScribeExportHeight, setPendingScribeExportHeight] = useState<480 | 720 | 1080 | null>(null);
@@ -174,6 +179,8 @@ export const Toolbar: React.FC = () => {
     failExport,
     cancel: handleCancelExport,
     resetError,
+    downloadExport,
+    resetExport,
   } = useExportRunner({ project: exportProject, onExported: handleExported });
 
   useEffect(() => {
@@ -243,8 +250,10 @@ export const Toolbar: React.FC = () => {
       const writable = await showSavePicker(exportFilename(project.name, "mp4"), "mp4", { delivery: isDesktop ? "file" : "download" });
       beginExport(writable);
       await runExport(settings, "mp4", writable);
-      finishExportSoon();
-      setScribeExportOpen(false);
+      // The dialog stays open: the finished export is offered for PC download
+      // from here, and closing the dialog resets the export state. When the
+      // dialog was closed during the export, fall back to the timed reset.
+      if (!scribeExportOpenRef.current) finishExportSoon();
     } catch (error) {
       setScribeExportError(error instanceof Error ? error.message : String(error));
       failExport(error);
@@ -253,6 +262,12 @@ export const Toolbar: React.FC = () => {
       setScribeMediaPreparation(null);
     }
   }, [hasTimelineContent, exportProject.settings, project.name, showSavePicker, isDesktop, beginExport, runExport, finishExportSoon, failExport, releaseScribeExportMedia]);
+
+  const closeScribeExportDialog = useCallback(() => {
+    resetExport();
+    setScribeExportOpen(false);
+    setScribeExportError("");
+  }, [resetExport]);
 
   const handleScribeQuickExport = useCallback(async (maxHeight: 480 | 720 | 1080) => {
     if (!hasTimelineContent || useUIStore.getState().exportState.isExporting || scribeMediaPreparation || pendingScribeExportHeight !== null) return;
@@ -523,7 +538,7 @@ export const Toolbar: React.FC = () => {
       </Suspense>
 
       {SCRIBE_STUDENT_MODE && scribeExportOpen && (
-        <div className="scribe-video-export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !scribeMediaPreparation && pendingScribeExportHeight === null) setScribeExportOpen(false); }}>
+        <div className="scribe-video-export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !scribeMediaPreparation && pendingScribeExportHeight === null) closeScribeExportDialog(); }}>
           <section className="scribe-video-export-dialog" role="dialog" aria-modal="true" aria-labelledby="scribe-video-export-title">
             <div className="scribe-video-export-heading">
               <span className="scribe-video-export-kicker">SCRIBE · MONTAGE</span>
@@ -549,11 +564,22 @@ export const Toolbar: React.FC = () => {
             </div>}
             {pendingScribeExportHeight !== null && <p className="scribe-video-export-progress" role="status">Préparation de la timeline pour l’export…</p>}
             {exportState.isExporting && <p className="scribe-video-export-progress" role="status">Export MP4 vers le dossier Scribe · {Math.round(exportState.progress)} %</p>}
+            {exportState.complete && exportState.downloadable && (
+              <div className="scribe-video-export-success" role="status">
+                <strong>Vidéo enregistrée dans Scribe.</strong>
+                <p>{exportState.downloadable.filename} · {formatBytes(exportState.downloadable.size)}</p>
+                <ShadcnButton onClick={() => { void downloadExport(); }}>Télécharger sur mon PC</ShadcnButton>
+                {exportState.downloadError && <p className="scribe-video-export-error" role="alert">{exportState.downloadError}</p>}
+              </div>
+            )}
+            {exportState.complete && exportState.downloadedFilename && (
+              <p className="scribe-video-export-progress" role="status">Téléchargement lancé : {exportState.downloadedFilename}</p>
+            )}
             {scribeExportError && <p className="scribe-video-export-error" role="alert">{scribeExportError}</p>}
             {!hasTimelineContent && <p className="scribe-video-export-progress">Ajoute d’abord un média ou un titre sur la timeline.</p>}
             <div className="scribe-video-export-footer">
-              <ShadcnButton variant="ghost" disabled={!!scribeMediaPreparation || pendingScribeExportHeight !== null} onClick={() => setScribeExportOpen(false)}>Fermer</ShadcnButton>
-              <ShadcnButton variant="ghost" disabled={!!scribeMediaPreparation || pendingScribeExportHeight !== null} onClick={() => { setScribeExportOpen(false); useUIStore.getState().openModal("export"); }}>Options avancées</ShadcnButton>
+              <ShadcnButton variant="ghost" disabled={!!scribeMediaPreparation || pendingScribeExportHeight !== null} onClick={() => closeScribeExportDialog()}>Fermer</ShadcnButton>
+              <ShadcnButton variant="ghost" disabled={!!scribeMediaPreparation || pendingScribeExportHeight !== null} onClick={() => { closeScribeExportDialog(); useUIStore.getState().openModal("export"); }}>Options avancées</ShadcnButton>
             </div>
           </section>
         </div>

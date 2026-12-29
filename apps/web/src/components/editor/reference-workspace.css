@@ -1903,6 +1903,10 @@
 .scribe-video-export-progress-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--bg-2); }
 .scribe-video-export-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .18s ease; }
 .scribe-video-export-error { margin: 10px 0; border: 1px solid rgba(220, 38, 38, .3); border-radius: 8px; padding: 10px 12px; color: #b91c1c; background: rgba(220, 38, 38, .08); font-size: 12px; }
+.scribe-video-export-success { margin: 14px 0; border: 1px solid rgba(21, 128, 61, .3); border-radius: 12px; padding: 14px; background: rgba(21, 128, 61, .07); }
+.scribe-video-export-success strong { color: #15803d; font-size: 14px; }
+.scribe-video-export-success p { margin: 4px 0 12px; color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
+.scribe-video-export-success .scribe-video-export-error { margin: 10px 0 0; }
 .scribe-video-export-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 @media (max-width: 560px) { .scribe-video-export-options { grid-template-columns: 1fr; } .scribe-video-export-option { min-height: 84px; } }
 .workspace-title-preset.preset-golden-hour {
