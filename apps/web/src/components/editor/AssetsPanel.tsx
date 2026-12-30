@@ -55,7 +55,7 @@ import { MediaListView } from "./project-panel/MediaListView";
 import { MediaGridView } from "./project-panel/MediaGridView";
 import { LabelChip, MediaItemContextMenu, MediaOrganizeItems } from "./project-panel/ProjectPanelMenus";
 import { ProjectPanelBar, ProjectPanelDialogs, useMediaSelectionCount } from "./project-panel/ProjectPanelBar";
-import { writeMediaDrag } from "./project-panel/dnd";
+import { beginMediaPointerDrag, consumeSuppressPointerDragClick } from "./media-pointer-drag";
 import { Scissors } from "@/icons/lucide-compat";
 
 
@@ -284,8 +284,7 @@ const MediaThumbnail: React.FC<{
   onSelect: (event?: React.MouseEvent | React.KeyboardEvent) => void;
   onDelete: () => void;
   onReplace: () => void;
-  onDragStart: (e: React.DragEvent) => void;
-  onDragEnd: (e: React.DragEvent) => void;
+  onPointerDragStart: (e: React.PointerEvent) => void;
   onAddToTimeline: () => void;
   /** Single-click / Enter: preview the item big in the Program monitor.
    * Modifier-clicks (Ctrl/Cmd/Shift) only change the selection. */
@@ -300,8 +299,7 @@ const MediaThumbnail: React.FC<{
   onSelect,
   onDelete,
   onReplace,
-  onDragStart,
-  onDragEnd,
+  onPointerDragStart,
   onAddToTimeline,
   onOpenInSource,
   onKieAI,
@@ -368,10 +366,8 @@ const MediaThumbnail: React.FC<{
         aria-label={t("Select media {name}", { name: item.name })}
         aria-pressed={isSelected}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
-        draggable
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        onClick={(e) => { onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
+        onPointerDown={onPointerDragStart}
+        onClick={(e) => { if (consumeSuppressPointerDragClick()) return; onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={`flex items-center gap-3 px-2 py-1.5 rounded-lg border-2 cursor-pointer transition-all group ${borderClass}`}
@@ -489,9 +485,7 @@ const MediaThumbnail: React.FC<{
   return (
     <div
       className="workspace-media-tile group relative flex flex-col"
-      draggable
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
+      onPointerDown={onPointerDragStart}
     >
       {/* Thumbnail container */}
       <div
@@ -500,7 +494,7 @@ const MediaThumbnail: React.FC<{
         aria-label={t("Select media {name}", { name: item.name })}
         aria-pressed={isSelected}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onOpenInSource(); } else if (e.key === " ") { e.preventDefault(); onSelect(); } }}
-        onClick={(e) => { onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
+        onClick={(e) => { if (consumeSuppressPointerDragClick()) return; onSelect(e); if (!e.metaKey && !e.ctrlKey && !e.shiftKey) onOpenInSource(); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={`workspace-media-thumbnail bg-bg-2 border relative group cursor-pointer transition-all overflow-hidden ${borderClass}`}
@@ -692,8 +686,7 @@ interface MediaRowHandlers {
   select: (id: string, event?: React.MouseEvent | React.KeyboardEvent) => void;
   remove: (id: string) => void;
   replace: (id: string) => void;
-  dragStart: (e: React.DragEvent, item: MediaItem) => void;
-  dragEnd: () => void;
+  pointerDragStart: (e: React.PointerEvent, item: MediaItem) => void;
   addToTimeline: (item: MediaItem) => void;
   openInSource: (id: string) => void;
   kieAI: (item: MediaItem) => void;
@@ -721,8 +714,7 @@ const MediaThumbnailRow = React.memo(function MediaThumbnailRow({
       onSelect={(event) => handlers.select(item.id, event)}
       onDelete={() => handlers.remove(item.id)}
       onReplace={() => handlers.replace(item.id)}
-      onDragStart={(e) => handlers.dragStart(e, item)}
-      onDragEnd={handlers.dragEnd}
+      onPointerDragStart={(e) => handlers.pointerDragStart(e, item)}
       onAddToTimeline={() => handlers.addToTimeline(item)}
       onOpenInSource={() => handlers.openInSource(item.id)}
       onKieAI={item.type === "image" && !item.isPending && !item.kieaiError ? () => handlers.kieAI(item) : undefined}
@@ -849,10 +841,8 @@ export const AssetsPanel: React.FC = () => {
   const retryTask = useKieAIStore((state) => state.retryTask);
 
   // UI store
-  const { select, startDrag, endDrag } = useUIStore(useShallow((state) => ({
+  const { select } = useUIStore(useShallow((state) => ({
     select: state.select,
-    startDrag: state.startDrag,
-    endDrag: state.endDrag,
   })));
 
   // Count missing assets
@@ -1136,21 +1126,14 @@ export const AssetsPanel: React.FC = () => {
     }
   }, [replaceMediaAsset]);
 
-  // Handle drag start for timeline placement
-  const handleItemDragStart = useCallback(
-    (e: React.DragEvent, item: MediaItem) => {
-      e.dataTransfer.setData(
-        "application/json",
-        JSON.stringify({ mediaId: item.id }),
-      );
-      // Plain text stays readable even when custom MIME types are lost
-      // mid-drag, so the drop target can still identify the media.
-      e.dataTransfer.setData("text/plain", item.id);
-      writeMediaDrag(e.dataTransfer, item.id);
-      e.dataTransfer.effectAllowed = "copyMove";
-      startDrag("media", { mediaId: item.id, mediaType: item.type });
+  // Pointer drag for timeline placement: the tile follows the pointer,
+  // and the lane under the release point takes the clip.
+  const handlePointerDragStart = useCallback(
+    (e: React.PointerEvent, item: MediaItem) => {
+      if (e.button !== 0) return;
+      beginMediaPointerDrag(item, e.clientX, e.clientY, e.pointerId);
     },
-    [startDrag],
+    [],
   );
 
   const addMediaToTimeline = useCallback(async (item: MediaItem) => {
@@ -1289,7 +1272,7 @@ export const AssetsPanel: React.FC = () => {
   // Latest-callback bridge: the handlers object keeps one identity for the panel's lifetime.
   const rowCallbacks = {
     select: handleSelectItem, remove: handleDeleteItem, replace: handleReplaceAsset,
-    dragStart: handleItemDragStart, dragEnd: endDrag, addToTimeline: handleAddToTimeline,
+    pointerDragStart: handlePointerDragStart, addToTimeline: handleAddToTimeline,
     openInSource: handlePreviewMedia, kieAI: handleOpenKieAI, retryKieAI: handleRetryKieAI,
   };
   const rowCallbacksRef = useRef(rowCallbacks);
@@ -1300,8 +1283,7 @@ export const AssetsPanel: React.FC = () => {
     select: (id, event) => rowCallbacksRef.current.select(id, event, filteredItemsRef.current.map((i) => i.id)),
     remove: (id) => { void rowCallbacksRef.current.remove(id); },
     replace: (id) => { void rowCallbacksRef.current.replace(id); },
-    dragStart: (e, item) => rowCallbacksRef.current.dragStart(e, item),
-    dragEnd: () => rowCallbacksRef.current.dragEnd(),
+    pointerDragStart: (e, item) => rowCallbacksRef.current.pointerDragStart(e, item),
     addToTimeline: (item) => { void rowCallbacksRef.current.addToTimeline(item); },
     openInSource: (id) => { void rowCallbacksRef.current.openInSource(id); },
     kieAI: (item) => { void rowCallbacksRef.current.kieAI(item); },
@@ -1393,8 +1375,7 @@ export const AssetsPanel: React.FC = () => {
                     onOpenInSource={(item) => handlePreviewMedia(item.id)}
                     onAddToTimeline={(item) => handleAddToTimeline(item)}
                     onDelete={(item) => handleDeleteItem(item.id)}
-                    onDragStart={(event, item) => handleItemDragStart(event, item)}
-                    onDragEnd={endDrag}
+                    onPointerDragStart={(event, item) => handlePointerDragStart(event, item)}
                   />
                 )}
               </div>

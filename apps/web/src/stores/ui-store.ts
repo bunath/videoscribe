@@ -103,6 +103,8 @@ export interface UIState {
   isDragging: boolean;
   dragType: "clip" | "media" | "effect" | "keyframe" | null;
   dragData: Record<string, unknown> | null;
+  /** Media tile dragged with the pointer (no HTML5 session): live pointer position. */
+  pointerDrag: { mediaId: string; mediaType: string; clientX: number; clientY: number } | null;
   cropMode: boolean;
   cropClipId: string | null;
   showWelcomeScreen: boolean;
@@ -157,6 +159,9 @@ export interface UIState {
     data: Record<string, unknown>,
   ) => void;
   endDrag: () => void;
+  startPointerDrag: (mediaId: string, mediaType: string, clientX: number, clientY: number) => void;
+  updatePointerDrag: (clientX: number, clientY: number) => void;
+  endPointerDrag: () => void;
   setCropMode: (enabled: boolean, clipId?: string) => void;
   setShowWelcomeScreen: (show: boolean) => void;
   setSkipWelcomeScreen: (skip: boolean) => void;
@@ -264,6 +269,7 @@ export const useUIStore = create<UIState>()(
         isDragging: false,
         dragType: null,
         dragData: null,
+        pointerDrag: null,
 
         cropMode: false,
         cropClipId: null,
@@ -593,6 +599,31 @@ export const useUIStore = create<UIState>()(
             isDragging: false,
             dragType: null,
             dragData: null,
+            pointerDrag: null,
+          });
+        },
+
+        startPointerDrag: (mediaId, mediaType, clientX, clientY) => {
+          set({
+            isDragging: true,
+            dragType: "media",
+            dragData: { mediaId, mediaType },
+            pointerDrag: { mediaId, mediaType, clientX, clientY },
+          });
+        },
+
+        updatePointerDrag: (clientX, clientY) => {
+          const current = get().pointerDrag;
+          if (!current) return;
+          set({ pointerDrag: { ...current, clientX, clientY } });
+        },
+
+        endPointerDrag: () => {
+          set({
+            isDragging: false,
+            dragType: null,
+            dragData: null,
+            pointerDrag: null,
           });
         },
 

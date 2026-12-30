@@ -37,6 +37,7 @@ import { mediaDisplayDuration } from "@openreel/core";
 import { phoneTrackLayout } from "../mobile/mobile-timeline-layout";
 import { placeSequenceOnTimeline } from "../../../services/sequence-commands";
 import { mediaIdForTimelineDrop, readDropFromDragStore, readTimelineDrop } from "../timeline-drop";
+import { POINTER_MEDIA_DROP_EVENT, type PointerMediaDropDetail } from "../media-pointer-drag";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
@@ -182,6 +183,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   );
   const frameRate = useProjectStore((state) => state.project.settings.frameRate);
   const mediaItems = useProjectStore((state) => state.project.mediaLibrary.items);
+  const pointerDrag = useUIStore((state) => state.pointerDrag);
 
   const clipsWithKeyframes = useMemo(() => {
     return track.clips.filter((clip) => clip.keyframes && clip.keyframes.length > 0);
@@ -197,43 +199,22 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
     [track, pixelsPerSecond, mediaItems],
   );
 
-  const handleDragOver = useCallback(
-    (e: React.DragEvent) => {
-      // Un déplacement de piste est en cours : le couloir est sa cible,
-      // pas celle d'un média.
-      if (draggedTrackId) {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        setIsTrackDragOver(true);
-        onTrackDragOver?.(e);
-        return;
-      }
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "copy";
+  // Shared by the HTML5 dragover and the pointer drag: show where the media
+  // would land at this x, or that the track rejects it. Returns true when
+  // the track rejects the media.
+  const updateDropIndicator = useCallback(
+    (clientX: number, mediaId: string): boolean => {
       setIsDragOver(true);
-      // The drag store carries the media kind reliably during hover (getData
-      // is unreadable mid-drag in some browsers); the payload is the fallback.
-      const dragData = useUIStore.getState().dragData;
-      let payloadMediaId = "";
-      try {
-        const payload = JSON.parse(e.dataTransfer.getData("application/json"));
-        if (typeof payload?.mediaId === "string") payloadMediaId = payload.mediaId;
-      } catch {
-        // Drag payload unreadable during hover; fall back to the drag store.
-      }
-      const mediaId =
-        (typeof dragData?.mediaId === "string" ? dragData.mediaId : "") ||
-        payloadMediaId;
       const mediaItem = mediaItems.find((item) => item.id === mediaId);
       const rect = laneRef.current?.getBoundingClientRect();
       if (!mediaItem || !rect) {
         setDropRejected(false);
         setDropHint("Drop to add clip");
-        return;
+        return false;
       }
       const startTime = Math.max(
         0,
-        (e.clientX - rect.left) / pixelsPerSecond,
+        (clientX - rect.left) / pixelsPerSecond,
       );
       const mediaLength = mediaDisplayDuration(mediaItem);
       const duration = mediaLength > 0 ? mediaLength : 5;
@@ -247,14 +228,13 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         mediaType: mediaItem.type,
       });
       if (!placement.ok && placement.reason === "incompatible-track") {
-        e.dataTransfer.dropEffect = "none";
         setDropRejected(true);
         setDropHint(
           mediaItem.type === "image"
             ? t("Cannot drop an image on an audio track")
             : t("Cannot drop a video on an audio track"),
         );
-        return;
+        return true;
       }
       setDropRejected(false);
       setDropHint(
@@ -262,8 +242,61 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
           ? "Place above"
           : "Drop to add clip",
       );
+      return false;
     },
-    [mediaItems, pixelsPerSecond, t, track.id, draggedTrackId, onTrackDragOver],
+    [mediaItems, pixelsPerSecond, t, track.id],
+  );
+
+  // Shared by the HTML5 drop and the pointer drop: the snapped time for a
+  // release at this x. Null when the lane has no geometry.
+  const computeSnapTime = useCallback(
+    (clientX: number): number | null => {
+      const rect = laneRef.current?.getBoundingClientRect();
+      if (!rect) return null;
+      const rawTime = Math.max(0, (clientX - rect.left) / pixelsPerSecond);
+      return calculateSnap(
+        rawTime,
+        "",
+        allTracks,
+        useTimelineStore.getState().playheadPosition,
+        snapSettings,
+        pixelsPerSecond,
+      ).time;
+    },
+    [allTracks, pixelsPerSecond, snapSettings],
+  );
+
+  const handleDragOver = useCallback(
+    (e: React.DragEvent) => {
+      // Un déplacement de piste est en cours : le couloir est sa cible,
+      // pas celle d'un média.
+      if (draggedTrackId) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setIsTrackDragOver(true);
+        onTrackDragOver?.(e);
+        return;
+      }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      // The drag store carries the media kind reliably during hover (getData
+      // is unreadable mid-drag in some browsers); the payload is the fallback.
+      const dragData = useUIStore.getState().dragData;
+      let payloadMediaId = "";
+      try {
+        const payload = JSON.parse(e.dataTransfer.getData("application/json"));
+        if (typeof payload?.mediaId === "string") payloadMediaId = payload.mediaId;
+      } catch {
+        // Drag payload unreadable during hover; fall back to the drag store.
+      }
+      const mediaId =
+        (typeof dragData?.mediaId === "string" ? dragData.mediaId : "") ||
+        payloadMediaId;
+      if (updateDropIndicator(e.clientX, mediaId)) {
+        e.dataTransfer.dropEffect = "none";
+      }
+    },
+    [draggedTrackId, onTrackDragOver, updateDropIndicator],
   );
 
   const handleDragLeave = useCallback(() => {
@@ -291,18 +324,8 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
 
       // External OS file drop (e.g. from Windows Explorer)
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        const rect = laneRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        const x = e.clientX - rect.left;
-        const rawTime = Math.max(0, x / pixelsPerSecond);
-        const snapResult = calculateSnap(
-          rawTime,
-          "",
-          allTracks,
-          useTimelineStore.getState().playheadPosition,
-          snapSettings,
-          pixelsPerSecond,
-        );
+        const snapTime = computeSnapTime(e.clientX);
+        if (snapTime === null) return;
         const { importMedia, placeMediaClip } = useProjectStore.getState();
         for (const file of Array.from(e.dataTransfer.files)) {
           try {
@@ -315,7 +338,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
                 .getState()
                 .project.mediaLibrary.items.find(i => !beforeIds.has(i.id));
               if (newItem) {
-                const placed = await placeMediaClip(newItem.id, track.id, snapResult.time);
+                const placed = await placeMediaClip(newItem.id, track.id, snapTime);
                 if (placed.success) {
                   toast.success(translateNow("Added to {name}", { name: track.name }), file.name);
                 } else if (placed.error?.code === "INCOMPATIBLE_TYPE") {
@@ -333,32 +356,22 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       // Internal drag: Mon média, stock bank, disk browser, sequences, source monitor.
       const payload = readTimelineDrop(e.dataTransfer) ?? readDropFromDragStore();
       if (!payload) return;
-      const rect = laneRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const x = e.clientX - rect.left;
-      const rawTime = Math.max(0, x / pixelsPerSecond);
-      const snapResult = calculateSnap(
-        rawTime,
-        "",
-        allTracks,
-        useTimelineStore.getState().playheadPosition,
-        snapSettings,
-        pixelsPerSecond,
-      );
+      const snapTime = computeSnapTime(e.clientX);
+      if (snapTime === null) return;
       if ("sequenceId" in payload) {
         // A sequence dragged from the Project panel is nested at the drop point.
-        void placeSequenceOnTimeline(payload.sequenceId, track.id, snapResult.time);
+        void placeSequenceOnTimeline(payload.sequenceId, track.id, snapTime);
         return;
       }
       if ("mediaId" in payload) {
         if (payload.sourceMonitor === true) {
           // Dragged from the Source monitor: its marked range, one stream
           // or both, overwritten at the drop point.
-          const outcome = dropSourceRange(payload.mediaId, track.id, snapResult.time, payload.component ?? "both");
+          const outcome = dropSourceRange(payload.mediaId, track.id, snapTime, payload.component ?? "both");
           if (!outcome.success) toast.warning(translateNow("Source drop"), outcome.message);
           return;
         }
-        onDropMedia(track.id, payload.mediaId, snapResult.time);
+        onDropMedia(track.id, payload.mediaId, snapTime);
         return;
       }
       // Stock and disk drops: the file is imported first, then placed on
@@ -368,7 +381,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         if (!mediaId) return;
         const placed = await useProjectStore
           .getState()
-          .placeMediaClip(mediaId, track.id, snapResult.time);
+          .placeMediaClip(mediaId, track.id, snapTime);
         if (placed.success) {
           const name =
             "stock" in payload
@@ -389,16 +402,52 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       }
     },
     [
-      allTracks,
+      computeSnapTime,
       onDropMedia,
-      pixelsPerSecond,
-      snapSettings,
       track.id,
       track.name,
       draggedTrackId,
       onTrackDrop,
     ],
   );
+
+  // Pointer drag hover: same indicator as the HTML5 dragover, driven by the
+  // pointer position in the store instead of dragover events.
+  useEffect(() => {
+    if (!pointerDrag) {
+      setIsDragOver(false);
+      setDropRejected(false);
+      setDropHint("Drop to add clip");
+      return;
+    }
+    const rect = laneRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const { clientX, clientY } = pointerDrag;
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+      setIsDragOver(false);
+      setDropRejected(false);
+      setDropHint("Drop to add clip");
+      return;
+    }
+    updateDropIndicator(clientX, pointerDrag.mediaId);
+  }, [pointerDrag, updateDropIndicator]);
+
+  // Pointer drag release: same path as the HTML5 drop, at the release point.
+  useEffect(() => {
+    const onPointerMediaDrop = (event: Event) => {
+      const detail = (event as CustomEvent<PointerMediaDropDetail>).detail;
+      if (!detail) return;
+      const rect = laneRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const { clientX, clientY, mediaId } = detail;
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+      const snapTime = computeSnapTime(clientX);
+      if (snapTime === null) return;
+      onDropMedia(track.id, mediaId, snapTime);
+    };
+    window.addEventListener(POINTER_MEDIA_DROP_EVENT, onPointerMediaDrop);
+    return () => window.removeEventListener(POINTER_MEDIA_DROP_EVENT, onPointerMediaDrop);
+  }, [computeSnapTime, onDropMedia, track.id]);
 
   const handleResizeStart = useCallback(
     (e: React.MouseEvent) => {

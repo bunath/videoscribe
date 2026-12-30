@@ -14,7 +14,8 @@ import { useProjectPanelStore } from "../../../stores/project-panel-store";
 import { runOrganize, setGoodTake, setMediaText } from "../../../services/project-panel-commands";
 import { LabelChip, MediaItemContextMenu } from "./ProjectPanelMenus";
 import { BinContextMenu, BinNameEditor, useBinDropTarget } from "./BinViews";
-import { writeBinDrag, writeMediaDrag } from "./dnd";
+import { writeBinDrag } from "./dnd";
+import { consumeSuppressPointerDragClick } from "../media-pointer-drag";
 import type { ProjectPanelData } from "./useProjectPanelData";
 import { useT } from "@openreel/i18n/react";
 
@@ -30,8 +31,7 @@ export interface MediaListViewProps {
   onOpenInSource: (item: MediaItem) => void;
   onAddToTimeline: (item: MediaItem) => void;
   onDelete: (item: MediaItem) => void;
-  onDragStart: (event: React.DragEvent, item: MediaItem) => void;
-  onDragEnd?: () => void;
+  onPointerDragStart: (event: React.PointerEvent, item: MediaItem) => void;
 }
 
 const TypeIcon: React.FC<{ item: MediaItem }> = ({ item }) => {
@@ -156,8 +156,7 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
   onOpenInSource,
   onAddToTimeline,
   onDelete,
-  onDragStart,
-  onDragEnd,
+  onPointerDragStart,
 }) => {
   const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -328,15 +327,11 @@ export const MediaListView: React.FC<MediaListViewProps> = ({
                   aria-selected={isSelected}
                   aria-label={t("Select media {name}", { name: item.name })}
                   tabIndex={0}
-                  draggable
                   data-testid="media-row"
                   data-media-id={item.id}
-                  onDragStart={(event) => {
-                    onDragStart(event, item);
-                    writeMediaDrag(event.dataTransfer, item.id);
-                  }}
-                  onDragEnd={onDragEnd}
+                  onPointerDown={(event) => onPointerDragStart(event, item)}
                   onClick={(event) => {
+                    if (consumeSuppressPointerDragClick()) return;
                     if (selectedBins.length) useProjectPanelStore.getState().setSelectedBins([]);
                     onSelectItem(item, event, orderedItemIds);
                   }}
