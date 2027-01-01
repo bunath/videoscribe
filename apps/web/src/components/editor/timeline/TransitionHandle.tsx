@@ -163,8 +163,20 @@ export const TransitionHandle: React.FC<TransitionHandleProps> = React.memo(func
         return;
       }
       if (!bridge.isInitialized()) {
-        toast.error(translateNow("Transition engine not ready"), translateNow("Try again in a moment."));
-        return;
+        // The startup initialization only logs its failure, so a bridge
+        // that never started stays dead until something initializes it.
+        // Initialize on demand, with the project dimensions, like the
+        // Transitions panel does.
+        try {
+          const { width, height } = useProjectStore.getState().project.settings;
+          bridge.initialize(width, height);
+        } catch (error) {
+          toast.error(
+            translateNow("Transition engine not ready"),
+            error instanceof Error ? error.message : translateNow("Try again in a moment."),
+          );
+          return;
+        }
       }
       const params = bridge.getDefaultParams(type);
       const duration = useEditorWorkspaceStore.getState().transitionDuration;
@@ -192,6 +204,8 @@ export const TransitionHandle: React.FC<TransitionHandleProps> = React.memo(func
           );
           return;
         }
+        toast.error(translateNow("Transition failed"), translateNow("The transition was created but could not be read back."));
+        return;
       }
       toast.error(
         translateNow("Transition failed"),

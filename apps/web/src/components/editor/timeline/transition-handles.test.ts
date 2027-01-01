@@ -114,6 +114,16 @@ describe("resolveTransitionHandles", () => {
     expect(result).toHaveLength(1);
   });
 
+  it("offers no handle past the tolerance, so the engine cannot refuse it", () => {
+    const a = clip("a", 0, 2);
+    const b = clip("b", 2 + TRANSITION_ADJACENCY_TOLERANCE * 2, 3);
+    const result = resolveTransitionHandles(
+      track([a, b], []),
+      50,
+    );
+    expect(result).toHaveLength(0);
+  });
+
   it("builds adjacency from eligible visual clips on a mixed track", () => {
     const video = clip("video", 0, 2);
     const audio = clip("audio", 2, 1);

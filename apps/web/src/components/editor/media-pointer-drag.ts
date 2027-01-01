@@ -21,6 +21,16 @@ export function consumeSuppressPointerDragClick(): boolean {
   return true;
 }
 
+/** Mark the next click as following a pointer drag, so the source ignores it. */
+export function suppressNextPointerDragClick(): void {
+  suppressClickAfterDrag = true;
+}
+
+/** Clear a pending click suppression, e.g. when the drag is cancelled. */
+export function clearSuppressPointerDragClick(): void {
+  suppressClickAfterDrag = false;
+}
+
 /**
  * Drag a media tile with the pointer instead of HTML5 drag and drop.
  * HTML5 dragover never fires inside the Scribe WebView2 frame, so the

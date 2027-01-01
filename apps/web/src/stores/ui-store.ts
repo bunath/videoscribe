@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { subscribeWithSelector, persist } from "zustand/middleware";
+import type { PointerDropPayload } from "../components/editor/pointer-drop";
 import type { PreviewQuality } from "../components/editor/preview/preview-resolution";
 import { MOTION_CREATOR_ENABLED } from "../config/features";
 import { useEditPointStore } from "./edit-point-store";
@@ -105,6 +106,8 @@ export interface UIState {
   dragData: Record<string, unknown> | null;
   /** Media tile dragged with the pointer (no HTML5 session): live pointer position. */
   pointerDrag: { mediaId: string; mediaType: string; clientX: number; clientY: number } | null;
+  /** Any other element dragged to the timeline with the pointer: its payload and live pointer position. */
+  pointerDrop: { payload: PointerDropPayload; clientX: number; clientY: number } | null;
   cropMode: boolean;
   cropClipId: string | null;
   showWelcomeScreen: boolean;
@@ -162,6 +165,9 @@ export interface UIState {
   startPointerDrag: (mediaId: string, mediaType: string, clientX: number, clientY: number) => void;
   updatePointerDrag: (clientX: number, clientY: number) => void;
   endPointerDrag: () => void;
+  startPointerDrop: (payload: PointerDropPayload, clientX: number, clientY: number) => void;
+  updatePointerDrop: (clientX: number, clientY: number) => void;
+  endPointerDrop: () => void;
   setCropMode: (enabled: boolean, clipId?: string) => void;
   setShowWelcomeScreen: (show: boolean) => void;
   setSkipWelcomeScreen: (skip: boolean) => void;
@@ -270,6 +276,7 @@ export const useUIStore = create<UIState>()(
         dragType: null,
         dragData: null,
         pointerDrag: null,
+        pointerDrop: null,
 
         cropMode: false,
         cropClipId: null,
@@ -600,6 +607,7 @@ export const useUIStore = create<UIState>()(
             dragType: null,
             dragData: null,
             pointerDrag: null,
+            pointerDrop: null,
           });
         },
 
@@ -624,6 +632,30 @@ export const useUIStore = create<UIState>()(
             dragType: null,
             dragData: null,
             pointerDrag: null,
+          });
+        },
+
+        startPointerDrop: (payload, clientX, clientY) => {
+          set({
+            isDragging: true,
+            dragType: payload.kind === "effect" || payload.kind === "transition" ? "effect" : "media",
+            dragData: { pointerDrop: payload },
+            pointerDrop: { payload, clientX, clientY },
+          });
+        },
+
+        updatePointerDrop: (clientX, clientY) => {
+          const current = get().pointerDrop;
+          if (!current) return;
+          set({ pointerDrop: { ...current, clientX, clientY } });
+        },
+
+        endPointerDrop: () => {
+          set({
+            isDragging: false,
+            dragType: null,
+            dragData: null,
+            pointerDrop: null,
           });
         },
 

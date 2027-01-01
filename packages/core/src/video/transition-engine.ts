@@ -30,6 +30,13 @@ import type {
 
 export { getDefaultTransitionParams };
 
+/**
+ * Clips whose ends are within this many seconds count as adjacent for a
+ * transition. The timeline handle and the engine validation share it, so a
+ * transition is only offered when it can be created.
+ */
+export const TRANSITION_ADJACENCY_TOLERANCE = 0.001;
+
 interface TransitionRenderResult {
   frame: ImageBitmap;
   processingTime: number;
@@ -1545,7 +1552,7 @@ export class TransitionEngine {
     const gap = Math.abs(clipB.startTime - clipAEnd);
 
     // Allow small tolerance for floating point errors
-    if (gap > 0.001) {
+    if (gap > TRANSITION_ADJACENCY_TOLERANCE) {
       return {
         valid: false,
         error: "Clips must be adjacent to add a transition",

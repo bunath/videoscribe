@@ -23,6 +23,8 @@ import {
 } from "../../services/lower-third-presets";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { beginPointerDrop } from "./pointer-drop";
+import { consumeSuppressPointerDragClick } from "./media-pointer-drag";
 
 type TitlePreset = { name: string; text: string; style: Partial<TextStyle>; animation?: TextAnimation };
 const scribeAnimatedTitles: TitlePreset[] = [
@@ -202,7 +204,17 @@ export function WorkspaceTextPanel({
                     aria-label={preset.name}
                     aria-pressed={selectedText?.text === preset.text}
                     variant="outline"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      beginPointerDrop(
+                        { kind: "text", text: preset.text, style: preset.style, animation: preset.animation },
+                        e.clientX,
+                        e.clientY,
+                        e.pointerId,
+                      );
+                    }}
                     onClick={() => {
+                      if (consumeSuppressPointerDragClick()) return;
                       void add(preset.text, preset.style, preset.animation);
                     }}
                     data-scribe-animation={preset.animation?.preset}

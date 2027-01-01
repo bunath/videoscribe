@@ -32,12 +32,10 @@ import { MonitorTabs } from "./MonitorTabs";
 import { SourcePatch } from "./SourcePatch";
 import { useSourceVrViewStore } from "../../stores/vr-view-store";
 import { useT } from "@openreel/i18n/react";
+import { beginPointerDrop } from "./pointer-drop";
 
 // The Source monitor VR view loads the first time it is switched on for a VR clip.
 const SourceVrOverlay = React.lazy(() => import("./preview/SourceVrOverlay").then((m) => ({ default: m.SourceVrOverlay })));
-
-/** Drag payload marker read by the timeline lanes. */
-export const SOURCE_DRAG_KEY = "sourceMonitor";
 
 /** Recent-clips dropdown in the Source monitor header (Premiere's source history). */
 function SourceHistory({ current }: { current: MediaItem | undefined }) {
@@ -363,17 +361,17 @@ export function SourceMonitor() {
     return () => window.clearInterval(id);
   }, [mediaId, url]);
 
-  const onDragStart = useCallback(
-    (component: "both" | "video" | "audio") => (event: React.DragEvent) => {
-      if (!mediaId || readOnly) {
-        event.preventDefault();
-        return;
-      }
-      event.dataTransfer.setData(
-        "application/json",
-        JSON.stringify({ mediaId, [SOURCE_DRAG_KEY]: true, component }),
+  // Pointer drag to the timeline: HTML5 dragover never fires in the WebView2 frame.
+  const onPointerDragStart = useCallback(
+    (component: "both" | "video" | "audio") => (event: React.PointerEvent) => {
+      if (event.button !== 0) return;
+      if (!mediaId || readOnly) return;
+      beginPointerDrop(
+        { kind: "source", mediaId, component },
+        event.clientX,
+        event.clientY,
+        event.pointerId,
       );
-      event.dataTransfer.effectAllowed = "copy";
     },
     [mediaId, readOnly],
   );
@@ -468,14 +466,12 @@ export function SourceMonitor() {
             src={url}
             alt={media.name}
             ref={imageRef}
-            draggable
-            onDragStart={onDragStart("both")}
+            onPointerDown={onPointerDragStart("both")}
             className="max-h-full max-w-full object-contain"
           />
         ) : media.type === "audio" ? (
           <div
-            draggable
-            onDragStart={onDragStart("both")}
+            onPointerDown={onPointerDragStart("both")}
             className="flex h-full w-full items-center justify-center"
           >
             <audio ref={elRef as React.RefObject<HTMLAudioElement>} src={url} preload="auto" />
@@ -500,8 +496,7 @@ export function SourceMonitor() {
             src={url}
             preload="auto"
             playsInline
-            draggable
-            onDragStart={onDragStart("both")}
+            onPointerDown={onPointerDragStart("both")}
             aria-label={t("Source frame {tc}", { tc: tc(position) })}
             data-testid="source-video"
             className="max-h-full max-w-full bg-black object-contain"
@@ -585,11 +580,10 @@ export function SourceMonitor() {
               <span
                 role="button"
                 tabIndex={-1}
-                draggable
                 aria-label={t("Drag video only")}
                 title={t("Drag video only to the timeline")}
                 data-testid="drag-video-only"
-                onDragStart={onDragStart("video")}
+                onPointerDown={onPointerDragStart("video")}
                 className="cursor-grab rounded border border-border px-2 py-1 text-[11px] text-fg-2 hover:border-border-strong"
               >
                 {t("Video only")}
@@ -599,11 +593,10 @@ export function SourceMonitor() {
               <span
                 role="button"
                 tabIndex={-1}
-                draggable
                 aria-label={t("Drag audio only")}
                 title={t("Drag audio only to the timeline")}
                 data-testid="drag-audio-only"
-                onDragStart={onDragStart("audio")}
+                onPointerDown={onPointerDragStart("audio")}
                 className="cursor-grab rounded border border-border px-2 py-1 text-[11px] text-fg-2 hover:border-border-strong"
               >
                 {t("Audio only")}

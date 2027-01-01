@@ -20,7 +20,6 @@ import { getDefaultTransitionParams, getMotionShaderDef, getPluginRegistry, isPl
 import { useInstalledPlugins } from "../../../hooks/use-plugin-registry";
 import { usePluginManagerStore } from "../../../stores/plugin-manager-store";
 import { getTransitionBridge } from "../../../bridges/transition-bridge";
-import { serializeEditorEffectDropPayload } from "../timeline/effect-drop";
 import {
   applyEditorEffectToClip,
   setClipLutEnabled,
@@ -29,6 +28,8 @@ import { CREATIVE_PRESET_PREVIEWS, PRO_EFFECT_PREVIEWS, REPAIR_PRESET_PREVIEWS }
 import { BURN_IN_PREVIEWS } from "./burnInPreviews";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { beginPointerDrop } from "../pointer-drop";
+import { consumeSuppressPointerDragClick } from "../media-pointer-drag";
 
 // ─── Effect & Transition catalogs ──────────────────────────────────
 // Each item ships with a small CSS recipe used to animate the live
@@ -1057,22 +1058,22 @@ const EffectCard: React.FC<{
   const [isHover, setIsHover] = useState(false);
   const [isFocus, setIsFocus] = useState(false);
 
-  const handleDragStart = useCallback(
-    (e: React.DragEvent<HTMLElement>) => {
-      e.dataTransfer.effectAllowed = "copy";
-      const payload = serializeEditorEffectDropPayload({
-        effectType: def.type,
-        effectParams: def.params,
-      });
-      e.dataTransfer.setData(EFFECT_DRAG_MIME, payload);
-      // Fallback for browsers that don't surface custom MIME types
-      e.dataTransfer.setData("text/plain", `effect:${def.type}`);
+  // Pointer drag onto a clip: HTML5 dragover never fires in the WebView2 frame.
+  const handlePointerDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      beginPointerDrop(
+        { kind: "effect", effectType: def.type, effectParams: def.params },
+        e.clientX,
+        e.clientY,
+        e.pointerId,
+      );
     },
     [def.params, def.type],
   );
 
   return (
-    <Button variant="ghost" draggable onDragStart={handleDragStart} onDoubleClick={onApply} onKeyDown={(e) => {
+    <Button variant="ghost" onPointerDown={handlePointerDragStart} onClick={() => { consumeSuppressPointerDragClick(); }} onDoubleClick={onApply} onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           onApply();
@@ -1117,22 +1118,27 @@ const TransitionCard: React.FC<{
     [def.id, def.type, def.params],
   );
 
-  const handleDragStart = useCallback(
-    (e: React.DragEvent<HTMLElement>) => {
-      e.dataTransfer.effectAllowed = "copy";
-      const payload = JSON.stringify({
-        transitionType: def.type,
-        transitionParams: def.params,
-        ...(def.duration ? { transitionDuration: def.duration } : {}),
-      });
-      e.dataTransfer.setData(TRANSITION_DRAG_MIME, payload);
-      e.dataTransfer.setData("text/plain", `transition:${def.type}`);
+  // Pointer drag onto a clip edge: HTML5 dragover never fires in the WebView2 frame.
+  const handlePointerDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      beginPointerDrop(
+        {
+          kind: "transition",
+          transitionType: def.type,
+          transitionParams: def.params,
+          ...(def.duration ? { transitionDuration: def.duration } : {}),
+        },
+        e.clientX,
+        e.clientY,
+        e.pointerId,
+      );
     },
     [def.duration, def.params, def.type],
   );
 
   return (
-    <Button variant="ghost" draggable aria-pressed={selected} onClick={onSelect} onDragStart={handleDragStart} onDoubleClick={onApply} onKeyDown={(e) => {
+    <Button variant="ghost" aria-pressed={selected} onPointerDown={handlePointerDragStart} onClick={() => { if (consumeSuppressPointerDragClick()) return; onSelect(); }} onDoubleClick={onApply} onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           onSelect();

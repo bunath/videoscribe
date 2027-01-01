@@ -24,7 +24,6 @@ export type AssetSection =
   | "recipes"
   | "markers"
   | "browser"
-  | "content"
   | "metadata"
   | "comments"
   | "versions"

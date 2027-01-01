@@ -1,6 +1,7 @@
 import type { Clip, Track, Transition, TransitionEdge } from "@openreel/core";
+import { TRANSITION_ADJACENCY_TOLERANCE } from "@openreel/core";
 
-export const TRANSITION_ADJACENCY_TOLERANCE = 0.05;
+export { TRANSITION_ADJACENCY_TOLERANCE };
 
 export interface ResolvedTransitionHandle {
   clipA: Clip;

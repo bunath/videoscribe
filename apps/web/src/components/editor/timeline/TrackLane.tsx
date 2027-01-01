@@ -4,6 +4,7 @@ import React, { useRef, useCallback, useEffect, useState, useMemo } from "react"
 import type {
   Clip,
   GraphicInstance,
+  PlacementMediaType,
   Track,
   TextClip,
   ShapeClip,
@@ -38,6 +39,14 @@ import { phoneTrackLayout } from "../mobile/mobile-timeline-layout";
 import { placeSequenceOnTimeline } from "../../../services/sequence-commands";
 import { mediaIdForTimelineDrop, readDropFromDragStore, readTimelineDrop } from "../timeline-drop";
 import { POINTER_MEDIA_DROP_EVENT, type PointerMediaDropDetail } from "../media-pointer-drag";
+import {
+  POINTER_DROP_EVENT,
+  isLanePointerDrop,
+  pointerDropPreview,
+  type PointerDropDetail,
+  type PointerDropPayload,
+} from "../pointer-drop";
+import { applyPointerDrop } from "../pointer-drop-actions";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
 
@@ -185,6 +194,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   const frameRate = useProjectStore((state) => state.project.settings.frameRate);
   const mediaItems = useProjectStore((state) => state.project.mediaLibrary.items);
   const pointerDrag = useUIStore((state) => state.pointerDrag);
+  const pointerDrop = useUIStore((state) => state.pointerDrop);
 
   const clipsWithKeyframes = useMemo(() => {
     return track.clips.filter((clip) => clip.keyframes && clip.keyframes.length > 0);
@@ -219,15 +229,19 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
     [allTracks, pixelsPerSecond, snapSettings],
   );
 
-  // Shared by the HTML5 dragover and the pointer drag: show where the media
+  // Shared by the HTML5 dragover and the pointer drag: show where the item
   // would land at this x, or that the track rejects it. Returns true when
-  // the track rejects the media.
-  const updateDropIndicator = useCallback(
-    (clientX: number, mediaId: string): boolean => {
+  // the track rejects the item.
+  const updateDropIndicatorFor = useCallback(
+    (
+      clientX: number,
+      duration: number,
+      mediaType: PlacementMediaType | undefined,
+      rejectLabel: string,
+    ): boolean => {
       setIsDragOver(true);
-      const mediaItem = mediaItems.find((item) => item.id === mediaId);
       const rect = laneRef.current?.getBoundingClientRect();
-      if (!mediaItem || !rect) {
+      if (!rect) {
         setDropRejected(false);
         setDropHint("Drop to add clip");
         setDropGhost(null);
@@ -236,8 +250,6 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       // The ghost sits where the clip lands: the snapped time, same as the drop.
       const startTime =
         computeSnapTime(clientX) ?? Math.max(0, (clientX - rect.left) / pixelsPerSecond);
-      const mediaLength = mediaDisplayDuration(mediaItem);
-      const duration = mediaLength > 0 ? mediaLength : 5;
       const project = useProjectStore.getState().project;
       const placement = resolveTimelinePlacement(project, {
         targetTrackId: track.id,
@@ -245,15 +257,11 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
         duration,
         policy: "stack-above",
         newTrackId: "placement-preview",
-        mediaType: mediaItem.type,
+        mediaType,
       });
       if (!placement.ok && placement.reason === "incompatible-track") {
         setDropRejected(true);
-        setDropHint(
-          mediaItem.type === "image"
-            ? t("Cannot drop an image on an audio track")
-            : t("Cannot drop a video on an audio track"),
-        );
+        setDropHint(rejectLabel);
         setDropGhost({ startTime, duration });
         return true;
       }
@@ -269,7 +277,46 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       );
       return false;
     },
-    [mediaItems, pixelsPerSecond, t, track.id, computeSnapTime],
+    [pixelsPerSecond, track.id, computeSnapTime],
+  );
+
+  const updateDropIndicator = useCallback(
+    (clientX: number, mediaId: string): boolean => {
+      const mediaItem = mediaItems.find((item) => item.id === mediaId);
+      if (!mediaItem) {
+        setIsDragOver(true);
+        setDropRejected(false);
+        setDropHint("Drop to add clip");
+        setDropGhost(null);
+        return false;
+      }
+      const mediaLength = mediaDisplayDuration(mediaItem);
+      const duration = mediaLength > 0 ? mediaLength : 5;
+      return updateDropIndicatorFor(
+        clientX,
+        duration,
+        mediaItem.type,
+        mediaItem.type === "image"
+          ? t("Cannot drop an image on an audio track")
+          : t("Cannot drop a video on an audio track"),
+      );
+    },
+    [mediaItems, t, updateDropIndicatorFor],
+  );
+
+  // Pointer drag of a non-media element: same indicator, from the payload.
+  const updateDropIndicatorForPayload = useCallback(
+    (clientX: number, payload: PointerDropPayload): boolean => {
+      const preview = pointerDropPreview(payload);
+      if (!preview) return false;
+      return updateDropIndicatorFor(
+        clientX,
+        preview.duration,
+        preview.mediaType,
+        t("Audio tracks only accept sound."),
+      );
+    },
+    [t, updateDropIndicatorFor],
   );
 
   const handleDragOver = useCallback(
@@ -420,9 +467,10 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   );
 
   // Pointer drag hover: same indicator as the HTML5 dragover, driven by the
-  // pointer position in the store instead of dragover events.
+  // pointer position in the store instead of dragover events. Media tiles
+  // and every other element share this indicator.
   useEffect(() => {
-    if (!pointerDrag) {
+    if (!pointerDrag && !pointerDrop) {
       setIsDragOver(false);
       setDropRejected(false);
       setDropHint("Drop to add clip");
@@ -431,7 +479,10 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
     }
     const rect = laneRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const { clientX, clientY } = pointerDrag;
+    const active = pointerDrag
+      ? { clientX: pointerDrag.clientX, clientY: pointerDrag.clientY }
+      : { clientX: pointerDrop!.clientX, clientY: pointerDrop!.clientY };
+    const { clientX, clientY } = active;
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
       setIsDragOver(false);
       setDropRejected(false);
@@ -439,8 +490,19 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       setDropGhost(null);
       return;
     }
-    updateDropIndicator(clientX, pointerDrag.mediaId);
-  }, [pointerDrag, updateDropIndicator]);
+    if (pointerDrag) {
+      updateDropIndicator(clientX, pointerDrag.mediaId);
+      return;
+    }
+    if (pointerDrop && isLanePointerDrop(pointerDrop.payload)) {
+      updateDropIndicatorForPayload(clientX, pointerDrop.payload);
+      return;
+    }
+    setIsDragOver(false);
+    setDropRejected(false);
+    setDropHint("Drop to add clip");
+    setDropGhost(null);
+  }, [pointerDrag, pointerDrop, updateDropIndicator, updateDropIndicatorForPayload]);
 
   // Pointer drag release: same path as the HTML5 drop, at the release point.
   useEffect(() => {
@@ -458,6 +520,26 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
     window.addEventListener(POINTER_MEDIA_DROP_EVENT, onPointerMediaDrop);
     return () => window.removeEventListener(POINTER_MEDIA_DROP_EVENT, onPointerMediaDrop);
   }, [computeSnapTime, onDropMedia, track.id]);
+
+  // Pointer drop release of a non-media element: same path as the HTML5
+  // drop, at the release point. Effect and transition drops are applied by
+  // the clip under the release point, not by a lane.
+  useEffect(() => {
+    const onPointerDrop = (event: Event) => {
+      const detail = (event as CustomEvent<PointerDropDetail>).detail;
+      if (!detail) return;
+      const { payload, clientX, clientY } = detail;
+      if (!isLanePointerDrop(payload)) return;
+      const rect = laneRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+      const snapTime = computeSnapTime(clientX);
+      if (snapTime === null) return;
+      void applyPointerDrop(payload, track.id, snapTime);
+    };
+    window.addEventListener(POINTER_DROP_EVENT, onPointerDrop);
+    return () => window.removeEventListener(POINTER_DROP_EVENT, onPointerDrop);
+  }, [computeSnapTime, track.id]);
 
   const handleResizeStart = useCallback(
     (e: React.MouseEvent) => {

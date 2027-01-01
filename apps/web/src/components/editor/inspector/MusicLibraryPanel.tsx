@@ -42,6 +42,8 @@ import { WorkspaceTabs, workspaceTabPanel } from "../WorkspacePrimitives";
 import { AudioLibraryIcon } from "@/icons/audio-library";
 import { formatSoundDuration } from "./sound-library-format";
 import { translateNow } from "@openreel/i18n/translate";
+import { beginPointerDrop } from "../pointer-drop";
+import { consumeSuppressPointerDragClick } from "../media-pointer-drag";
 
 type TabType = "music" | "sfx";
 type PreviewStatus = "loading" | "playing" | "paused" | "resuming";
@@ -165,7 +167,18 @@ function SoundCard({
               />
             )}
           </Button>
-          <div className="workspace-sound-details">
+          <div
+            className="workspace-sound-details"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              beginPointerDrop(
+                { kind: "music", soundId: sound.id, duration: sound.duration },
+                e.clientX,
+                e.clientY,
+                e.pointerId,
+              );
+            }}
+          >
             <div className="workspace-sound-title">
               <strong>{sound.name}</strong>
               <time>{formatSoundDuration(sound.duration)}</time>
@@ -203,7 +216,7 @@ function SoundCard({
             className="workspace-sound-add"
             disabled={isAdding}
             aria-label={t("Add {name} to timeline", { name: sound.name })}
-            onClick={onAdd}
+            onClick={() => { if (consumeSuppressPointerDragClick()) return; onAdd(); }}
           >
             <AudioLibraryIcon
               name="add"

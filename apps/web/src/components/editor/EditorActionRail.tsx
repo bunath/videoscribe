@@ -4,7 +4,6 @@ import {
   Type,
   PanelsTopLeft,
   Shapes,
-  FolderSearch,
 } from "lucide-react";
 import {
   Button,
@@ -21,14 +20,11 @@ import {
 import { useT } from "@openreel/i18n/react";
 
 /**
- * Barre verticale gauche façon Clipchamp : six entrées seulement.
+ * Barre verticale gauche façon Clipchamp : cinq entrées seulement.
  * Pas de Modèles, pas d'IA, pas d'effets/filtres, pas de réglages ici.
- * "Bibliothèque de contenu" regroupe les médias de stock (vidéos, images,
- * musique, formes, GIPHY...) comme dans Clipchamp.
  */
 const tools = [
   ["media", "My media", Film],
-  ["content", "Content library", FolderSearch],
   ["text", "Text", Type],
   ["transitions", "Transitions", PanelsTopLeft],
   ["audio", "Music", Music2],

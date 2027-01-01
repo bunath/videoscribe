@@ -18,8 +18,9 @@ import {
   stockCreditText,
   type StockFootage,
 } from "../../services/stock-footage";
-import { writeStockDrop } from "./timeline-drop";
 import { useT } from "@openreel/i18n/react";
+import { beginPointerDrop } from "./pointer-drop";
+import { consumeSuppressPointerDragClick } from "./media-pointer-drag";
 
 function formatClipDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
@@ -245,14 +246,17 @@ export function StockFootagePanel() {
   }, [runSearch, cancelImport]);
 
   // Drag a footage tile to the timeline: the file is downloaded and imported
-  // at drop time, then placed where it lands.
-  const handleDragStart = useCallback(
-    (event: React.DragEvent, item: StockFootage) => {
-      writeStockDrop(event.dataTransfer, { source: "footage", item });
-      useUIStore.getState().startDrag("media", {
-        mediaType: "video",
-        stockSource: "footage",
-      });
+  // at drop time, then placed where it lands. Pointer drag: HTML5 dragover
+  // never fires in the WebView2 frame.
+  const handlePointerDragStart = useCallback(
+    (event: React.PointerEvent, item: StockFootage) => {
+      if (event.button !== 0) return;
+      beginPointerDrop(
+        { kind: "stock", stock: { source: "footage", item } },
+        event.clientX,
+        event.clientY,
+        event.pointerId,
+      );
     },
     [],
   );
@@ -420,8 +424,7 @@ export function StockFootagePanel() {
             <article
               key={item.id}
               className={`workspace-footage-card${preview === item.id ? " col-span-2" : ""}`}
-              draggable
-              onDragStart={(event) => handleDragStart(event, item)}
+              onPointerDown={(event) => handlePointerDragStart(event, item)}
             >
               {preview === item.id ? (
                 <FootagePreview item={item} onClose={() => setPreview(null)} />
@@ -430,7 +433,7 @@ export function StockFootagePanel() {
                   variant="ghost"
                   className="workspace-footage-poster"
                   aria-label={t("Preview {title}", { title: item.title })}
-                  onClick={() => setPreview(item.id)}
+                  onClick={() => { if (consumeSuppressPointerDragClick()) return; setPreview(item.id); }}
                   onMouseEnter={() => setHovered(item.id)}
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(item.id)}

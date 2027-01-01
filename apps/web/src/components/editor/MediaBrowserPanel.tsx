@@ -17,10 +17,10 @@ import {
   webRootNames,
 } from "../../services/media-browser";
 import { toast } from "../../stores/notification-store";
-import { useUIStore } from "../../stores/ui-store";
-import { writeBrowserEntryDrop } from "./timeline-drop";
 import { useT } from "@openreel/i18n/react";
 import { translateNow } from "@openreel/i18n/translate";
+import { beginPointerDrop } from "./pointer-drop";
+import { consumeSuppressPointerDragClick } from "./media-pointer-drag";
 
 const SELECT_CLASS = "h-7 rounded-md border border-border bg-bg-2 px-1.5 text-[12px] text-fg outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -264,16 +264,14 @@ export function MediaBrowserPanel() {
       "aria-selected": isSelected,
       role: "option" as const,
       tabIndex: 0,
-      draggable: entry.kind !== "dir",
-      onDragStart: (event: React.DragEvent) => {
-        if (entry.kind === "dir") return;
-        writeBrowserEntryDrop(event.dataTransfer, entry);
-        useUIStore.getState().startDrag("media", {
-          mediaType: entry.mediaType ?? "video",
-          browserEntry: entry.id,
-        });
+      onPointerDown: (event: React.PointerEvent) => {
+        if (event.button !== 0 || entry.kind === "dir") return;
+        beginPointerDrop({ kind: "browser", entry }, event.clientX, event.clientY, event.pointerId);
       },
-      onClick: (event: React.MouseEvent) => onClickEntry(event, entry),
+      onClick: (event: React.MouseEvent) => {
+        if (consumeSuppressPointerDragClick()) return;
+        onClickEntry(event, entry);
+      },
       onDoubleClick: () => onActivate(entry),
       onKeyDown: (event: React.KeyboardEvent) => {
         if (event.key === "Enter") onActivate(entry);

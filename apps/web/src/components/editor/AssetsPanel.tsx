@@ -1494,8 +1494,6 @@ export const AssetsPanel: React.FC = () => {
           </div>
         );
       case "browser":
-      case "content":
-        // "Bibliothèque de contenu" façon Clipchamp : médias de stock.
         return (
           <div className="flex min-h-0 flex-1 flex-col bg-background-secondary content-area-fix">
             <React.Suspense fallback={panelFallback}><MediaBrowserPanel /></React.Suspense>

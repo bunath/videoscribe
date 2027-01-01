@@ -25,8 +25,9 @@ import {
   type OpenverseMedia,
 } from "../../services/openverse";
 import { stockCreditText } from "../../services/stock-footage";
-import { writeStockDrop } from "./timeline-drop";
 import { useT } from "@openreel/i18n/react";
+import { beginPointerDrop } from "./pointer-drop";
+import { consumeSuppressPointerDragClick } from "./media-pointer-drag";
 
 const DEFAULT_QUERY: Record<OpenverseKind, string> = {
   image: "nature",
@@ -215,14 +216,17 @@ export function OpenversePanel({ kind }: { kind: OpenverseKind }) {
   }, [runSearch, cancelImport, kind]);
 
   // Drag a stock tile to the timeline: the file is downloaded and imported
-  // at drop time, then placed where it lands.
-  const handleDragStart = useCallback(
-    (event: React.DragEvent, item: OpenverseMedia) => {
-      writeStockDrop(event.dataTransfer, { source: "openverse", item });
-      useUIStore.getState().startDrag("media", {
-        mediaType: item.kind === "audio" ? "audio" : "image",
-        stockSource: "openverse",
-      });
+  // at drop time, then placed where it lands. Pointer drag: HTML5 dragover
+  // never fires in the WebView2 frame.
+  const handlePointerDragStart = useCallback(
+    (event: React.PointerEvent, item: OpenverseMedia) => {
+      if (event.button !== 0) return;
+      beginPointerDrop(
+        { kind: "stock", stock: { source: "openverse", item } },
+        event.clientX,
+        event.clientY,
+        event.pointerId,
+      );
     },
     [],
   );
@@ -386,14 +390,13 @@ export function OpenversePanel({ kind }: { kind: OpenverseKind }) {
           <article
             key={item.id}
             className="workspace-footage-card"
-            draggable
-            onDragStart={(event) => handleDragStart(event, item)}
+            onPointerDown={(event) => handlePointerDragStart(event, item)}
           >
             <Button
               variant="ghost"
               className="workspace-footage-poster"
               aria-label={t("Preview {title}", { title: item.title })}
-              onClick={() => setPreview(item.id)}
+              onClick={() => { if (consumeSuppressPointerDragClick()) return; setPreview(item.id); }}
             >
               {isAudio ? (
                 <span className="flex aspect-video items-center justify-center bg-bg-0 text-fg-3">

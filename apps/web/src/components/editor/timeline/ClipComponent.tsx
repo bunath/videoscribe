@@ -31,8 +31,12 @@ import {
   EFFECT_DRAG_MIME,
   TRANSITION_DRAG_MIME,
 } from "../panels/EffectsTransitionsPanel";
-import { parseEditorEffectDropPayload } from "./effect-drop";
+import { parseEditorEffectDropPayload, type EditorEffectDropPayload } from "./effect-drop";
 import { applyEditorEffectToClip } from "../../../services/editor-effect-application";
+import {
+  POINTER_DROP_EVENT,
+  type PointerDropDetail,
+} from "../pointer-drop";
 import { editableTimelineIds, editTimelineSelection, timelineDragRepresentatives } from "../../../services/linked-timeline-edit";
 import { getVisibleRepeatRange } from "./visible-repeat-range";
 import { AudioClipFade } from "./AudioClipFade";
@@ -406,10 +410,10 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
   };
 
   const computeTransitionEdge = useCallback(
-    (e: React.DragEvent): "transition-left" | "transition-right" => {
+    (clientX: number): "transition-left" | "transition-right" => {
       const rect = clipRef.current?.getBoundingClientRect();
       if (!rect) return "transition-right";
-      const ratio = (e.clientX - rect.left) / rect.width;
+      const ratio = (clientX - rect.left) / rect.width;
       return ratio < 0.5 ? "transition-left" : "transition-right";
     },
     [],
@@ -429,7 +433,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
       if (kind === "effect") {
         setDragHover("effect");
       } else {
-        setDragHover(computeTransitionEdge(e));
+        setDragHover(computeTransitionEdge(e.clientX));
       }
     },
     [computeTransitionEdge],
@@ -516,6 +520,78 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
     [clip.id],
   );
 
+  // Shared by the HTML5 drop and the pointer drop: apply an effect to this clip.
+  const applyEffectToClip = useCallback(
+    async (effectType: EditorEffectDropPayload["effectType"], effectParams?: Record<string, unknown>) => {
+      const result = await applyEditorEffectToClip(clip.id, { effectType, effectParams });
+      if (effectType === "stabilize") {
+        if (!result) toast.warning(translateNow("Stabilization unavailable"), translateNow("Select an unlocked video clip to configure stabilization."));
+        return;
+      }
+      if (result) {
+        toast.success(translateNow("Effect applied"), translateNow("{effectType} added", { effectType: String(effectType) }));
+        // Auto-select the clip so the user sees the new effect in
+        // the inspector.
+        useUIStore.getState().select({ id: clip.id, type: "clip" });
+      } else {
+        toast.error(translateNow("Effect failed"), translateNow("Could not apply effect"));
+      }
+    },
+    [clip.id],
+  );
+
+  // Pointer drag of an effect or transition: same hover highlight as the
+  // HTML5 dragover, driven by the pointer position in the store.
+  const pointerDrop = useUIStore((state) => state.pointerDrop);
+  useEffect(() => {
+    const payload = pointerDrop?.payload;
+    if (!payload || (payload.kind !== "effect" && payload.kind !== "transition")) {
+      setDragHover(null);
+      return;
+    }
+    const rect = clipRef.current?.getBoundingClientRect();
+    if (!rect) {
+      setDragHover(null);
+      return;
+    }
+    const { clientX, clientY } = pointerDrop;
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+      setDragHover(null);
+      return;
+    }
+    setDragHover(payload.kind === "effect" ? "effect" : computeTransitionEdge(clientX));
+  }, [pointerDrop, computeTransitionEdge]);
+
+  // Pointer drop release of an effect or transition over this clip: same
+  // apply path as the HTML5 drop.
+  useEffect(() => {
+    const onPointerDrop = (event: Event) => {
+      const detail = (event as CustomEvent<PointerDropDetail>).detail;
+      if (!detail) return;
+      const { payload, clientX, clientY } = detail;
+      if (payload.kind !== "effect" && payload.kind !== "transition") return;
+      const rect = clipRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+      setDragHover(null);
+      if (payload.kind === "effect") {
+        void applyEffectToClip(payload.effectType, payload.effectParams);
+        return;
+      }
+      const edge = computeTransitionEdge(clientX).endsWith("left") ? "left" : "right";
+      applyTransitionAt(
+        payload.transitionType,
+        edge,
+        payload.transitionParams,
+        typeof payload.transitionDuration === "number" && payload.transitionDuration > 0
+          ? payload.transitionDuration
+          : undefined,
+      );
+    };
+    window.addEventListener(POINTER_DROP_EVENT, onPointerDrop);
+    return () => window.removeEventListener(POINTER_DROP_EVENT, onPointerDrop);
+  }, [applyEffectToClip, applyTransitionAt, computeTransitionEdge]);
+
   const handleDrop = useCallback(
     async (e: React.DragEvent<HTMLDivElement>) => {
       setDragHover(null);
@@ -557,24 +633,12 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
       e.stopPropagation();
 
       if (effectType) {
-        const result = await applyEditorEffectToClip(clip.id, { effectType, effectParams: effectPayload?.effectParams });
-        if (effectType === "stabilize") {
-          if (!result) toast.warning(translateNow("Stabilization unavailable"), translateNow("Select an unlocked video clip to configure stabilization."));
-          return;
-        }
-        if (result) {
-          toast.success(translateNow("Effect applied"), translateNow("{effectType} added", { effectType: String(effectType) }));
-          // Auto-select the clip so the user sees the new effect in
-          // the inspector.
-          useUIStore.getState().select({ id: clip.id, type: "clip" });
-        } else {
-          toast.error(translateNow("Effect failed"), translateNow("Could not apply effect"));
-        }
+        await applyEffectToClip(effectType, effectPayload?.effectParams);
         return;
       }
 
       if (transitionType) {
-        const edge = computeTransitionEdge(e).endsWith("left") ? "left" : "right";
+        const edge = computeTransitionEdge(e.clientX).endsWith("left") ? "left" : "right";
         applyTransitionAt(
           transitionType,
           edge,
@@ -585,7 +649,7 @@ const ClipComponentImpl: React.FC<ClipComponentProps> = ({
         );
       }
     },
-    [clip.id, applyTransitionAt, computeTransitionEdge],
+    [applyEffectToClip, applyTransitionAt, computeTransitionEdge],
   );
 
   const handleTrimMouseDown =

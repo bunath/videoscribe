@@ -2,12 +2,11 @@ import "../../../test/install-local-storage-mock";
 import {
   act,
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clip, Track, MediaItem } from "@openreel/core";
 import { EffectsPanel } from "../panels/EffectsTransitionsPanel";
 import { Timeline } from "../Timeline";
@@ -15,15 +14,14 @@ import { useProjectStore } from "../../../stores/project-store";
 import { useUIStore } from "../../../stores/ui-store";
 import { useInspectorNavigationStore } from "../../../stores/inspector-navigation-store";
 import { useNotificationStore } from "../../../stores/notification-store";
+import { firePointer } from "../../../test/pointer-events";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("effect tile to real timeline clip", () => {
   it.each([
-    { tile: "LUT · Warm", plainTextOnly: false },
-    { tile: "Stabilize", plainTextOnly: false },
-    { tile: "LUT · Warm", plainTextOnly: true },
-    { tile: "Stabilize", plainTextOnly: true },
-  ])("carries $tile through the real drop handlers (plain-text transport: $plainTextOnly)", async ({ tile, plainTextOnly }) => {
+    { tile: "LUT · Warm" },
+    { tile: "Stabilize" },
+  ])("carries $tile to the clip through the pointer drag", async ({ tile }) => {
     useProjectStore.getState().createNewProject("Effect drop QA");
     useUIStore.getState().clearSelection();
     useInspectorNavigationStore.getState().clearRequest();
@@ -92,36 +90,21 @@ describe("effect tile to real timeline clip", () => {
         <Timeline />
       </>,
     );
-    const payloads = new Map<string, string>();
-    let protectedDrag = false;
-    const transfer = {
-      effectAllowed: "none",
-      dropEffect: "none",
-      types: [] as string[],
-      setData(type: string, value: string) {
-        payloads.set(type, value);
-        this.types = Array.from(payloads.keys());
-      },
-      getData(type: string) {
-        // Browsers hide payload data during drag-over. Some transports also
-        // expose only the compatibility type until the actual drop.
-        if (protectedDrag || (plainTextOnly && type !== "text/plain")) return "";
-        return payloads.get(type) ?? "";
-      },
-    };
-    fireEvent.dragStart(screen.getByRole("button", { name: new RegExp(`^${tile}\\.`) }), {
-      dataTransfer: transfer,
-    });
+    const tileButton = screen.getByRole("button", { name: new RegExp(`^${tile}\\.`) });
     const target = screen.getByRole("button", {
       name: "Select clip Source.mp4",
     });
-    if (plainTextOnly) transfer.types = ["text/plain"];
-    protectedDrag = true;
-    expect(fireEvent.dragOver(target, { dataTransfer: transfer })).toBe(false);
-    expect(transfer.dropEffect).toBe("copy");
-    protectedDrag = false;
+    // The clip spans the left of the timeline in the test: the drop point lands on it.
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, right: 500, bottom: 68, width: 500, height: 68, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
     const beforeDrop = useProjectStore.getState().project;
-    await act(async () => { fireEvent.drop(target, { dataTransfer: transfer }); });
+    await act(async () => {
+      firePointer(tileButton, "pointerdown", { clientX: 10, clientY: 10, button: 0 });
+      firePointer(window, "pointermove", { clientX: 60, clientY: 30 });
+      firePointer(window, "pointerup", { clientX: 60, clientY: 30 });
+    });
     if (tile === "Stabilize") {
       expect(useInspectorNavigationStore.getState().request).toMatchObject({ clipId: clip.id, sectionId: "stabilization" });
       expect(useUIStore.getState().getSelectedClipIds()).toEqual([clip.id]);

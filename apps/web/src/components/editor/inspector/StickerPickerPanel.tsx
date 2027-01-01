@@ -20,6 +20,8 @@ import {
   type StickerItem,
 } from "@openreel/core";
 import { useT } from "@openreel/i18n/react";
+import { beginPointerDrop } from "../pointer-drop";
+import { consumeSuppressPointerDragClick } from "../media-pointer-drag";
 
 registerBuiltInStickers();
 
@@ -68,7 +70,7 @@ interface EmojiButtonProps {
 const EmojiButton: React.FC<EmojiButtonProps> = ({ emoji, onAdd }) => {
   const t = useT();
   return (
-  <Button variant="ghost" onClick={onAdd} type="button" aria-label={t("Add {name}", { name: emoji.name })} style={{ width: "40px", height: "40px" }} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent hover:bg-bg-2 p-0 flex items-center justify-center text-2xl">
+  <Button variant="ghost" onPointerDown={(e) => { if (e.button !== 0) return; beginPointerDrop({ kind: "emoji", emoji }, e.clientX, e.clientY, e.pointerId); }} onClick={() => { if (consumeSuppressPointerDragClick()) return; onAdd(); }} type="button" aria-label={t("Add {name}", { name: emoji.name })} style={{ width: "40px", height: "40px" }} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] border text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 border-transparent bg-transparent hover:bg-bg-2 p-0 flex items-center justify-center text-2xl">
     <img
       src={twemojiUrl(emoji.emoji)}
       alt=""
@@ -96,7 +98,7 @@ interface StickerCardProps {
 const StickerCard: React.FC<StickerCardProps> = ({ sticker, onAdd }) => {
   const t = useT();
   return (
-  <Button variant="ghost" onClick={onAdd} type="button" aria-label={t("Add {name}", { name: sticker.name })} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-bg-2 hover:bg-bg-3 p-2 border border-border flex flex-col items-center gap-1">
+  <Button variant="ghost" onPointerDown={(e) => { if (e.button !== 0) return; beginPointerDrop({ kind: "sticker", sticker }, e.clientX, e.clientY, e.pointerId); }} onClick={() => { if (consumeSuppressPointerDragClick()) return; onAdd(); }} type="button" aria-label={t("Add {name}", { name: sticker.name })} className="group/card h-auto min-w-0 whitespace-normal rounded-[7px] text-left transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 bg-bg-2 hover:bg-bg-3 p-2 border border-border flex flex-col items-center gap-1">
     {sticker.imageUrl ? (
       <img
         src={sticker.imageUrl}

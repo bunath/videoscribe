@@ -18,6 +18,8 @@ import { useT } from "@openreel/i18n/react";
 import { useProjectStore } from "../../../stores/project-store";
 import { useProjectPanelStore } from "../../../stores/project-panel-store";
 import { formatFrameTimecode } from "../../../utils/frame-timecode";
+import { beginPointerDrop } from "../pointer-drop";
+import { consumeSuppressPointerDragClick } from "../media-pointer-drag";
 import {
   deleteSequenceCommand,
   duplicateSequenceCommand,
@@ -25,7 +27,6 @@ import {
   openSequence,
   renameSequenceCommand,
 } from "../../../services/sequence-commands";
-import { SEQUENCE_IDS_MIME } from "./dnd";
 import type { ProjectPanelData } from "./useProjectPanelData";
 
 const RowNameEditor: React.FC<{ sequence: Sequence; onDone: () => void }> = ({ sequence, onDone }) => {
@@ -139,16 +140,20 @@ export const SequencesSection: React.FC<{ data: ProjectPanelData; trailing?: Rea
                     <div
                       role="button"
                       tabIndex={0}
-                      draggable={renamingId !== sequence.id}
                       data-testid="sequence-row"
                       data-sequence-id={sequence.id}
                       data-active={active}
                       aria-label={t("Sequence {name}", { name: sequence.name })}
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(SEQUENCE_IDS_MIME, JSON.stringify([sequence.id]));
-                        event.dataTransfer.setData("application/json", JSON.stringify({ sequenceId: sequence.id }));
-                        event.dataTransfer.effectAllowed = "copyMove";
+                      onPointerDown={(event) => {
+                        if (event.button !== 0 || renamingId === sequence.id) return;
+                        beginPointerDrop(
+                          { kind: "sequence", sequenceId: sequence.id },
+                          event.clientX,
+                          event.clientY,
+                          event.pointerId,
+                        );
                       }}
+                      onClick={() => { consumeSuppressPointerDragClick(); }}
                       onDoubleClick={() => void openSequence(sequence.id)}
                       onKeyDown={(event) => {
                         if (event.target !== event.currentTarget) return;
