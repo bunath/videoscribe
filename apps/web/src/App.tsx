@@ -196,6 +196,10 @@ function App() {
     // mise à jour d'état, donc un blob rattaché entre-temps (réponse URL
     // cloud) n'est jamais perdu.
     let cacheRestoredProjectId: string | null = null;
+    // Restauration du cache en cours : la demande cloud attend qu'elle se
+    // termine, sinon le retéléchargement gagne la course contre la lecture
+    // IndexedDB et le cache ne sert jamais.
+    let mediaCacheRestore: Promise<void> | null = null;
     const restoreProjectMediaFromCache = async (projectId: string) => {
       const current = useProjectStore.getState().project;
       if (current.id !== projectId) return;
@@ -248,9 +252,19 @@ function App() {
       }
     };
 
-    const requestProjectMedia = (project: Project, refresh = false) => {
+    const requestProjectMedia = async (project: Project, refresh = false) => {
       if (!active || project.id !== loadedProjectId) return;
-      for (const item of project.mediaLibrary.items) {
+      if (mediaCacheRestore && cacheRestoredProjectId === project.id) {
+        await mediaCacheRestore.catch(() => undefined);
+        if (!active || project.id !== loadedProjectId) return;
+      }
+      // Relire le projet courant : la restauration vient peut-être d'y
+      // rattacher des blobs, et la demande ne doit porter que sur les
+      // médias encore sans blob.
+      const current = useProjectStore.getState().project;
+      if (current.id !== project.id) return;
+      for (const item of current.mediaLibrary.items) {
+        if (item.blob instanceof Blob) continue;
         if ((!item.scribeFile && !item.scribeReference) || (requestedMedia.has(item.id) && !refresh)) continue;
         requestedMedia.add(item.id);
         sendToScribe({ type: "SCRIBE_MEDIA_REQUEST", mediaId: item.id, ...(item.scribeFile ? { path: item.scribeFile } : { reference: item.scribeReference }) });
@@ -267,10 +281,11 @@ function App() {
         mediaUploadQueue.reset();
         requestedMedia.clear();
         cacheRestoredProjectId = null;
+        mediaCacheRestore = null;
         if (message.project) {
           loadedProjectId = message.project.id;
           useProjectStore.getState().loadProject(message.project);
-          requestProjectMedia(useProjectStore.getState().project);
+          void requestProjectMedia(useProjectStore.getState().project);
         } else {
           loadedProjectId = null;
           createNewProject(message.name || "Nouveau montage Scribe");
@@ -453,9 +468,9 @@ function App() {
       if (loadedProjectId && state.project.id === loadedProjectId) {
         if (cacheRestoredProjectId !== loadedProjectId) {
           cacheRestoredProjectId = loadedProjectId;
-          void restoreProjectMediaFromCache(loadedProjectId);
+          mediaCacheRestore = restoreProjectMediaFromCache(loadedProjectId).catch(() => undefined);
         }
-        requestProjectMedia(state.project);
+        void requestProjectMedia(state.project);
         reportRemovedMedia();
         flushMediaUploads();
         window.clearTimeout(dirtyTimer);
@@ -465,7 +480,7 @@ function App() {
     const readyTimer = window.setInterval(() => sendToScribe({ type: "SCRIBE_READY" }), 500);
     const mediaRefreshTimer = window.setInterval(() => {
       const current = useProjectStore.getState().project;
-      if (loadedProjectId && current.id === loadedProjectId) requestProjectMedia(current, true);
+      if (loadedProjectId && current.id === loadedProjectId) void requestProjectMedia(current, true);
     }, 10 * 60 * 1000);
     window.addEventListener("message", onMessage);
     sendToScribe({ type: "SCRIBE_READY" });

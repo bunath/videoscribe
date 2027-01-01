@@ -25,6 +25,7 @@ import type { MotionShaderDef } from "../motion/shaders/types";
 import type { CreationProjectState } from "../creation";
 import type { GraphicInstance } from "../graphic-templates/types";
 import type { LinkedComposition } from "../linked-comps/types";
+import type { BrandKit } from "../brand-kit";
 
 /**
  * Sequence working colour space. Rec.709 (the default and the only behaviour
@@ -122,6 +123,8 @@ export interface Project {
   readonly textClips?: TextClip[];
   /** Named text and caption styles (save once, apply to many). */
   readonly savedStyles?: SavedStyleLibrary;
+  /** Brand kit of this project: name, colours, title font and logo overlay. Absent on projects that never defined one. */
+  readonly brandKit?: BrandKit;
   /** Caption speakers: colour and caption position per `Subtitle.speaker` name. */
   readonly speakers?: readonly SpeakerProfile[];
   readonly shapeClips?: ShapeClip[];

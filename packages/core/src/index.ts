@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./brand-kit";
 export * from "./utils";
 export * from "./actions";
 export * from "./capabilities";

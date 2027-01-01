@@ -1,4 +1,5 @@
 import { normalizeVrProperties } from "../vr/vr-properties";
+import { normalizeBrandKit } from "../brand-kit";
 import { clonePlain } from "../editing/clone-plain";
 import { reuseUnchangedTracks } from "./stabilize-tracks";
 import { subclipRange } from "../media/bins";
@@ -254,6 +255,10 @@ export class ActionExecutor {
       // Settings history owns only the five scalar settings. Large waveforms,
       // media handles and unrelated editing data never need JSON traversal.
       settings: { ...project.settings },
+    } : action.type === "project/updateBrandKit" ? {
+      ...project,
+      // Brand history owns only the kit; the media library stays by reference.
+      brandKit: project.brandKit ? structuredClone(project.brandKit) : undefined,
     } : (action.type === "track/add" || action.type === "clip/add" || action.type === "transform/update" || action.type === "timeline/toolEdit" || action.type === "media/organize" || action.type === "clip/slip" || action.type === "clip/split") ? project : action.type === "mask/setAll" ? {
       ...project,
       // Mask inverses own only the saved masks. Large media, waveform and
@@ -591,6 +596,15 @@ export class ActionExecutor {
           const vr = action.params.vr ? normalizeVrProperties(action.params.vr) : undefined;
           if (vr && vr.projection !== "none") (project as any).settings.vr = vr;
           else delete (project as any).settings.vr;
+        }
+        (project as any).modifiedAt = Date.now();
+        break;
+
+      case "project/updateBrandKit":
+        if (action.params.brandKit) {
+          (project as any).brandKit = normalizeBrandKit(action.params.brandKit);
+        } else {
+          delete (project as any).brandKit;
         }
         (project as any).modifiedAt = Date.now();
         break;

@@ -190,6 +190,11 @@ export class InverseActionGenerator {
           vr: projectBefore.settings.vr,
         });
 
+      case "project/updateBrandKit":
+        return this.createInverseAction(action, "project/updateBrandKit", {
+          brandKit: projectBefore.brandKit,
+        });
+
       case "project/setCanvasBackground":
         return this.createInverseAction(action, "project/setCanvasBackground", {
           backgroundFillMode: projectBefore.timeline.backgroundFillMode,

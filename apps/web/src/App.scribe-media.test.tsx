@@ -187,6 +187,39 @@ describe("Scribe media bridge (SCRIBE_MEDIA_URL)", () => {
     expect(mediaInStore("media-brag")?.blob).toBe(cached);
   });
 
+  it("does not request from Scribe a media restored from the local cache, even when the restore is slow", async () => {
+    const cached = new Blob(["cached-bytes"], { type: "video/mp4" });
+    // La restauration réelle lit IndexedDB : elle est plus lente que
+    // l'aller-retour vers l'hôte. Sans l'attente, la demande cloud partait
+    // avant la restauration et le média était retéléchargé à chaque ouverture.
+    scribeMediaCache.restoreScribeMediaBlobs.mockImplementation(async (_projectId: string, items: MediaItem[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return items.map((item) => (item.id === "media-brag" ? { ...item, blob: cached, isPlaceholder: false } : item));
+    });
+    fetchMock.mockResolvedValue(new Response(new Blob(["cloud-bytes"], { type: "video/mp4" }), { status: 200 }));
+    const view = render(<App />);
+    await view.findByText("Editor");
+    const project = projectWithMedia(placeholderMedia());
+    dispatchScribeMessage({ type: "SCRIBE_LOAD", project });
+    await waitFor(() => expect(mediaInStore("media-brag")?.blob).toBe(cached));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(postedOfType("SCRIBE_MEDIA_REQUEST").filter((message) => message.mediaId === "media-brag")).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mediaInStore("media-brag")?.blob).toBe(cached);
+  });
+
+  it("requests from Scribe a media the local cache does not know", async () => {
+    scribeMediaCache.restoreScribeMediaBlobs.mockImplementation(async (_projectId: string, items: MediaItem[]) => items);
+    const view = render(<App />);
+    await view.findByText("Editor");
+    const project = projectWithMedia(placeholderMedia());
+    dispatchScribeMessage({ type: "SCRIBE_LOAD", project });
+    await waitFor(
+      () => expect(postedOfType("SCRIBE_MEDIA_REQUEST").filter((message) => message.mediaId === "media-brag")).toHaveLength(1),
+      { timeout: 3000 },
+    );
+  });
+
   it("drops the cached blob when a media is removed from the library", async () => {
     const view = render(<App />);
     await loadEmptyProject(view);

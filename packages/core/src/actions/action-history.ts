@@ -83,6 +83,7 @@ const ACTION_DESCRIPTIONS: Record<
   "marker/update": () => "Update marker",
   "project/rename": () => "Rename project",
   "project/updateSettings": () => "Update settings",
+  "project/updateBrandKit": () => "Update brand kit",
   "project/setCanvasBackground": () => "Change canvas background",
   "project/registerGeneratedShader": () => "Add generated shader",
   "project/removeGeneratedShader": () => "Remove generated shader",
@@ -128,6 +129,7 @@ const AUTO_GROUPABLE_TYPES = new Set<string>([
   "keyframe/move",
   "keyframe/update",
   "project/updateSettings",
+  "project/updateBrandKit",
   "project/setCanvasBackground",
 ]);
 

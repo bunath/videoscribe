@@ -12,6 +12,7 @@ import { estimateDecoderBytes, getMemoryGovernor } from "../device/memory-govern
 import { applyInputTransformToBitmap, inputTransformFor, type InputTransform } from "../color/input-transform";
 import { inputSpaceForItem } from "../color/source-color";
 import { createMediaImageBitmap, invalidateRawMedia, mediaImageVersion } from "../raw/raw-media";
+import { brandLogoRect } from "../brand-kit";
 import type { RawStillInfo } from "../raw/settings";
 import {
   DEFAULT_GRAPHICS_WHITE_NITS,
@@ -1681,6 +1682,9 @@ export class VideoEngine {
       });
     }
 
+    // The brand logo sits above every track, subtitle and burn-in, in preview and in export alike.
+    await this.renderBrandLogo(ctx, project, width, height);
+
     if (hdr) {
       // Particles and subtitles were drawn on the canvas after the last track: merge them, then show the
       // tone-mapped SDR view (the preview) and, for an HDR export, encode the float image itself.
@@ -2783,6 +2787,35 @@ export class VideoEngine {
       height,
       ...overlayBlendArg(stickerClip),
     );
+  }
+
+  /**
+   * Draws the brand logo overlay at its kit corner and size. A missing or
+   * unreadable logo is skipped, never fails the frame. The decoded image is
+   * cached with the other stills, so the logo costs one decode per project.
+   */
+  private async renderBrandLogo(
+    ctx: OffscreenCanvasRenderingContext2D,
+    project: Project,
+    width: number,
+    height: number,
+  ): Promise<void> {
+    const logo = project.brandKit?.logo;
+    if (!logo?.enabled) return;
+    const item = project.mediaLibrary.items.find((media) => media.id === logo.mediaId);
+    if (!item || item.type !== "image" || !item.blob) return;
+    try {
+      let bitmap = this.staticImageCache.get(this.staticImageKey(item));
+      if (!bitmap) {
+        bitmap = await createMediaImageBitmap(item);
+        this.cacheStaticImage(item, bitmap);
+      }
+      const rect = brandLogoRect(logo, width, height, bitmap.width, bitmap.height);
+      if (!rect) return;
+      ctx.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height);
+    } catch (error) {
+      console.warn(`Failed to draw brand logo ${logo.mediaId}:`, error);
+    }
   }
 
   /**

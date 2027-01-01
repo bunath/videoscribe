@@ -220,9 +220,7 @@ export const EffectsTab: React.FC<EffectsTabProps> = ({
 
             {selectedTimelineClip.effects
               ?.filter((e: { metadata?: { templateSource?: unknown } }) => !e.metadata?.templateSource)
-              .map((effect) => effect.type === "chromaKey" ? (
-                <Card key={effect.id} className="p-2"><GreenScreenSection clipId={clipId} effectId={effect.id} /></Card>
-              ) : (
+              .map((effect) => (
                 <Card key={effect.id} className="min-w-0 rounded-[7px] shadow-none text-fg p-2 flex items-center justify-between gap-2 border border-border bg-bg-2/70"
                 >
                   <div className="flex items-center gap-2 min-w-0">

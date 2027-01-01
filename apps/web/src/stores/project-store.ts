@@ -45,15 +45,19 @@ import type {
   ClipColorGrading,
   MotionComposition,
   MotionCompositionInstance,
+  BrandKit,
 } from "@openreel/core";
 import {
   ActionHistory,
   ensureSequences,
   getTrackItems,
   createTimelinePlacementPlanner,
+  mergeBrandKit,
+  normalizeBrandKit,
   syncActiveSequence,
   withUniversalTracksCapability,
 } from "@openreel/core";
+import { readDeviceBrandKit, saveDeviceBrandKit } from "../services/brand-kit";
 import {
   LazyActionExecutor,
   type ActionExecutorLike,
@@ -210,6 +214,10 @@ export interface ProjectState {
     mode: "color" | "blur" | undefined,
     color: string | undefined,
   ) => Promise<ActionResult>;
+  /** Merge a patch into the project brand kit (undoable). The name, colors and title font are also kept on this device for the next project. */
+  updateBrandKit: (patch: Partial<BrandKit>) => Promise<ActionResult>;
+  /** Drop the project brand kit entirely (undoable). */
+  clearBrandKit: () => Promise<ActionResult>;
 
   // Media library actions
   importMedia: (file: File, onProgress?: (stage: string) => void, source?: { soundLibraryId?: string; stockSource?: StockMediaSource; recordedTake?: "screen" | "webcam" | "voiceover" }, options?: { signal?: AbortSignal; isCurrent?: () => boolean }) => Promise<ActionResult>;
@@ -1884,7 +1892,10 @@ export const useProjectStore = create<ProjectState>()(
         const newHistory = new ActionHistory();
         const newExecutor = new LazyActionExecutor(newHistory);
         const previousProject = get().project;
-        const nextProject = createEmptyProject(name, settings, false);
+        const deviceKit = readDeviceBrandKit();
+        const nextProject = deviceKit
+          ? { ...createEmptyProject(name, settings, false), brandKit: deviceKit }
+          : createEmptyProject(name, settings, false);
         useTimelineStore.setState({ trackHeights: {} });
 
         useTimelineStore.getState().stop();
@@ -2056,6 +2067,40 @@ export const useProjectStore = create<ProjectState>()(
             backgroundFillMode: mode,
             layoutBackgroundColor: color,
           },
+        };
+        const result = await actionExecutor.execute(action, project);
+        if (result.success) {
+          set({ project: { ...project } });
+        }
+        return result;
+      },
+
+      updateBrandKit: async (patch) => {
+        const { project, actionExecutor } = get();
+        const next = mergeBrandKit(project.brandKit, patch);
+        // Sync the device kit at once, so the panel and a new project see the
+        // same name, colors and font without waiting for the action round trip.
+        if (normalizeBrandKit(next)) saveDeviceBrandKit(next);
+        const action: Action = {
+          type: "project/updateBrandKit",
+          id: uuidv4(),
+          timestamp: Date.now(),
+          params: { brandKit: next },
+        };
+        const result = await actionExecutor.execute(action, project);
+        if (result.success) {
+          set({ project: { ...project } });
+        }
+        return result;
+      },
+
+      clearBrandKit: async () => {
+        const { project, actionExecutor } = get();
+        const action: Action = {
+          type: "project/updateBrandKit",
+          id: uuidv4(),
+          timestamp: Date.now(),
+          params: {},
         };
         const result = await actionExecutor.execute(action, project);
         if (result.success) {

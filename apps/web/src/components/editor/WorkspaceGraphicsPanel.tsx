@@ -13,6 +13,15 @@ import {
   ChevronRight,
 } from "lucide-react";
 import type { ShapeType } from "@openreel/core";
+import {
+  BRAND_LOGO_POSITIONS,
+  DEFAULT_BRAND_COLORS,
+  DEFAULT_BRAND_TITLE_FONT,
+  MAX_BRAND_LOGO_SIZE,
+  MIN_BRAND_LOGO_SIZE,
+  type BrandLogoPosition,
+} from "@openreel/core";
+import { readDeviceBrandKit } from "../../services/brand-kit";
 import type { BackgroundPreset } from "../../services/background-generator";
 import { useProjectStore } from "../../stores/project-store";
 import { useUIStore } from "../../stores/ui-store";
@@ -36,7 +45,12 @@ import { isScribeEmbedded } from "../../scribe-embed";
 export const OVERLAY_TEMPLATE_IDS = ["overlay-progress-bar", "cinema-letterbox", "overlay-follow-callout", "cinema-light-frame"] as const;
 const SCRIBE_STUDENT_MODE = isScribeEmbedded();
 const builtInFonts = Object.values(FONT_CATEGORIES).flat();
-const DEFAULT_BRAND_COLORS = ["#34D399", "#111318", "#FFFFFF", "#8A8F98"] as const;
+const BRAND_LOGO_POSITION_LABELS: Record<BrandLogoPosition, string> = {
+  "top-left": "Top left",
+  "top-right": "Top right",
+  "bottom-left": "Bottom left",
+  "bottom-right": "Bottom right",
+};
 
 /** New shapes use the brand primary once a brand kit exists, otherwise white, never a stock blue. */
 function newShapeStyle(): { fill: { type: "solid"; color: string; opacity: number }; stroke: { color: string; width: number; opacity: number } } {
@@ -48,15 +62,6 @@ function newShapeStyle(): { fill: { type: "solid"; color: string; opacity: numbe
     // Unreadable storage falls back to white.
   }
   return { fill: { type: "solid", color, opacity: 1 }, stroke: { color, width: 0, opacity: 0 } };
-}
-
-function readBrandValue(key: string, fallback: string) {
-  try { return localStorage.getItem(key) || fallback; }
-  catch { return fallback; }
-}
-function saveBrandValue(key: string, value: string) {
-  try { localStorage.setItem(key, value); }
-  catch { /* Keep the current in-memory brand usable if storage is unavailable. */ }
 }
 
 const shapes = [
@@ -95,36 +100,25 @@ export function WorkspaceGraphicsPanel({
   const t = useT();
   const [tab, setTab] = useState(() => SCRIBE_STUDENT_MODE ? "backgrounds" : "shapes");
   const [category, setCategory] = useState("all");
-  const [colors, setColors] = useState<string[]>(() => {
-    const fallback = [...DEFAULT_BRAND_COLORS];
-    try {
-      const saved: unknown = JSON.parse(
-        localStorage.getItem("openreel-brand-colors") ?? "null",
-      );
-      return Array.isArray(saved) &&
-        saved.length === 4 &&
-        saved.every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c))
-        ? saved
-        : fallback;
-    } catch {
-      return fallback;
-    }
-  });
-  const [brandName, setBrandName] = useState(
-    () => readBrandValue("openreel-brand-name", ""),
-  );
-  const [brandFont, setBrandFont] = useState(() => readBrandValue("openreel-brand-font", "Inter"));
+  const project = useProjectStore(state => state.project);
+  const updateBrandKit = useProjectStore(state => state.updateBrandKit);
+  const clearBrandKit = useProjectStore(state => state.clearBrandKit);
+  const importMedia = useProjectStore(state => state.importMedia);
+  // The kit lives on the project, so it is saved with the project file. The
+  // name, colors and title font are also kept on this device for the next project.
+  const kit = project.brandKit;
+  const colors = useMemo(() => [...(kit?.colors ?? DEFAULT_BRAND_COLORS)], [kit?.colors]);
+  const brandName = kit?.name ?? "";
+  const brandFont = kit?.titleFont ?? DEFAULT_BRAND_TITLE_FONT;
+  const brandConfigured = Boolean(kit);
+  const deviceKit = useMemo(() => (kit ? undefined : readDeviceBrandKit()), [kit]);
+  const logoMedia = kit?.logo
+    ? project.mediaLibrary.items.find((item) => item.id === kit.logo?.mediaId)
+    : undefined;
   const [applyingBrand, setApplyingBrand] = useState(false);
-  const [brandConfigured, setBrandConfigured] = useState(() => {
-    try {
-      return ["openreel-brand-name", "openreel-brand-colors", "openreel-brand-font"].some(key => localStorage.getItem(key) !== null);
-    } catch {
-      return false;
-    }
-  });
+  const [importingLogo, setImportingLogo] = useState(false);
   const brandRevision = useRef(0);
   const applyRequest = useRef<object | null>(null);
-  const project = useProjectStore(state => state.project);
   const targets = useMemo(() => {
     const tracks = new Map(project.timeline.tracks.map(track => [track.id, track]));
     return (project.textClips ?? []).filter(clip => {
@@ -141,6 +135,11 @@ export function WorkspaceGraphicsPanel({
     applyRequest.current = request;
     setApplyingBrand(true);
     const revision = brandRevision.current;
+    // Read the kit from the store at click time: a font or color change made
+    // just before this click may not have re-rendered the panel yet.
+    const currentKit = useProjectStore.getState().project.brandKit;
+    const applyFont = currentKit?.titleFont ?? brandFont;
+    const applyColor = currentKit?.colors?.[0] ?? colors[0];
     const edit = beginBrandEdit();
     const originalColors = new Map(targets.map(clip => [clip.id, clip.style.color]));
     try {
@@ -150,7 +149,7 @@ export function WorkspaceGraphicsPanel({
         for (const character of clip.text) characters.add(character);
         samples.set(clip.style.fontWeight, characters);
       }
-      await Promise.all([...samples].map(([weight, characters]) => ensureFontFamily(brandFont, weight, [...characters].join(""))));
+      await Promise.all([...samples].map(([weight, characters]) => ensureFontFamily(applyFont, weight, [...characters].join(""))));
       const current = useProjectStore.getState().project;
       const currentTracks = new Map(current.timeline.tracks.map(track => [track.id, track]));
       const currentTitles = new Map(current.textClips?.map(clip => [clip.id, clip]));
@@ -160,7 +159,7 @@ export function WorkspaceGraphicsPanel({
         return clip && track && !track.locked && clip.style.color === originalColors.get(target.id);
       });
       if (revision !== brandRevision.current || !stillEditable || !edit.isCurrent()) return;
-      if (edit.commit({ fontFamily: brandFont, color: colors[0] })) {
+      if (edit.commit({ fontFamily: applyFont, color: applyColor })) {
         toast.success(translateNow("Brand applied"), (targets.length === 1 ? translateNow("{length} title updated. Locked tracks are unchanged.", { length: String(targets.length) }) : translateNow("{length} titles updated. Locked tracks are unchanged.", { length: String(targets.length) })));
       }
     } catch {
@@ -171,6 +170,28 @@ export function WorkspaceGraphicsPanel({
         applyRequest.current = null;
         setApplyingBrand(false);
       }
+    }
+  };
+  const logoInput = useRef<HTMLInputElement>(null);
+  const importLogo = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      toast.error(translateNow("Logo not imported"), translateNow("Choose an image file for the logo."));
+      return;
+    }
+    if (importingLogo) return;
+    setImportingLogo(true);
+    try {
+      const result = await importMedia(file);
+      if (!result.success || !result.actionId) {
+        toast.error(translateNow("Logo not imported"), result.error?.message ?? translateNow("Try importing the image again."));
+        return;
+      }
+      await updateBrandKit({
+        logo: { mediaId: result.actionId, position: "bottom-right", size: 12, enabled: true },
+      });
+      toast.success(translateNow("Logo imported"), translateNow("It shows over the video. Move or resize it below."));
+    } finally {
+      setImportingLogo(false);
     }
   };
   const svgInput = useRef<HTMLInputElement>(null);
@@ -277,8 +298,17 @@ export function WorkspaceGraphicsPanel({
               <h3>BRAND KIT</h3>
               {!brandConfigured && (
                 <p className="workspace-brand-empty" role="status">
-                  {t("No brand kit yet. Name your brand and pick its colors and title font. New shapes use the first color, and one click restyles every title.")}
+                  {t("No brand kit yet. Name your brand, pick its colors and title font, and add a logo to show over the video. New shapes use the first color, and one click restyles every title.")}
                 </p>
+              )}
+              {deviceKit && (
+                <Button
+                  variant="secondary"
+                  className="w-full text-xs h-8"
+                  onClick={() => { void updateBrandKit({ ...deviceKit }); }}
+                >
+                  {t("Use the kit saved on this device")}
+                </Button>
               )}
               <label>
                 {t("Brand name")}
@@ -286,9 +316,8 @@ export function WorkspaceGraphicsPanel({
                   placeholder={t("Your brand")}
                   value={brandName}
                   onChange={(e) => {
-                    setBrandName(e.target.value);
-                    setBrandConfigured(true);
-                    saveBrandValue("openreel-brand-name", e.target.value);
+                    brandRevision.current += 1;
+                    void updateBrandKit({ name: e.target.value });
                   }}
                 />
               </label>
@@ -304,12 +333,7 @@ export function WorkspaceGraphicsPanel({
                         i === j ? next : c,
                       );
                       brandRevision.current += 1;
-                      setBrandConfigured(true);
-                      setColors(updated);
-                      saveBrandValue(
-                        "openreel-brand-colors",
-                        JSON.stringify(updated),
-                      );
+                      void updateBrandKit({ colors: updated });
                     }}
                   />
                 ))}
@@ -318,13 +342,100 @@ export function WorkspaceGraphicsPanel({
                 <Label htmlFor="brand-title-font" className="text-[11px] text-fg-muted">{t("Title font")}</Label>
                 <Select value={brandFont} onValueChange={family => {
                   brandRevision.current += 1;
-                  setBrandConfigured(true);
-                  setBrandFont(family);
-                  saveBrandValue("openreel-brand-font", family);
+                  void updateBrandKit({ titleFont: family });
                 }}>
                   <SelectTrigger id="brand-title-font" aria-label={t("Brand title font")} className="h-[30px] text-[12px]"><SelectValue /></SelectTrigger>
                   <SelectContent>{fonts.map(family => <SelectItem key={family} value={family}>{family}</SelectItem>)}</SelectContent>
                 </Select>
+              </div>
+              <div className="mt-3 space-y-1.5">
+                <span className="text-[11px] text-fg-muted">{t("Brand logo")}</span>
+                {kit?.logo ? (
+                  <>
+                    <p className="text-[12px] text-fg-2 truncate" title={logoMedia?.name ?? ""}>
+                      {logoMedia ? logoMedia.name : t("Logo media missing")}
+                    </p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="brand-logo-position" className="text-[11px] text-fg-muted">{t("Logo position")}</Label>
+                      <Select
+                        value={kit.logo.position}
+                        onValueChange={(position) => {
+                          brandRevision.current += 1;
+                          void updateBrandKit({ logo: { ...kit.logo!, position: position as BrandLogoPosition } });
+                        }}
+                      >
+                        <SelectTrigger id="brand-logo-position" aria-label={t("Logo position")} className="h-[30px] text-[12px]"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {BRAND_LOGO_POSITIONS.map((position) => (
+                            <SelectItem key={position} value={position}>{t(BRAND_LOGO_POSITION_LABELS[position])}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="brand-logo-size" className="text-[11px] text-fg-muted">
+                        {t("Logo size")} · {kit.logo.size}%
+                      </Label>
+                      <input
+                        id="brand-logo-size"
+                        type="range"
+                        aria-label={t("Logo size")}
+                        className="w-full"
+                        min={MIN_BRAND_LOGO_SIZE}
+                        max={MAX_BRAND_LOGO_SIZE}
+                        value={kit.logo.size}
+                        onChange={(e) => {
+                          brandRevision.current += 1;
+                          void updateBrandKit({ logo: { ...kit.logo!, size: Number(e.target.value) } });
+                        }}
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-[12px] text-fg-2">
+                      <input
+                        type="checkbox"
+                        checked={kit.logo.enabled}
+                        onChange={(e) => {
+                          brandRevision.current += 1;
+                          void updateBrandKit({ logo: { ...kit.logo!, enabled: e.target.checked } });
+                        }}
+                      />
+                      {t("Show logo over the video")}
+                    </label>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs"
+                      onClick={() => {
+                        brandRevision.current += 1;
+                        void updateBrandKit({ logo: undefined });
+                      }}
+                    >
+                      {t("Remove logo")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    className="w-full text-xs h-8"
+                    disabled={importingLogo}
+                    onClick={() => logoInput.current?.click()}
+                  >
+                    <Upload size={14} />
+                    {importingLogo ? t("Importing logo…") : t("Import logo")}
+                  </Button>
+                )}
+                <Input
+                  ref={logoInput}
+                  className="hidden"
+                  type="file"
+                  accept="image/*"
+                  aria-label={t("Import logo")}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void importLogo(file);
+                  }}
+                />
               </div>
               {brandConfigured && (
                 <div className="workspace-brand-summary">
@@ -337,10 +448,13 @@ export function WorkspaceGraphicsPanel({
                   <Button className="workspace-apply-brand" aria-label={t("Apply brand to all titles")} aria-busy={applyingBrand} disabled={applyingBrand || targets.length === 0} onClick={() => { void applyBrand(); }}>
                     {applyingBrand ? t("Applying brand…") : t("Apply brand to all titles")}
                   </Button>
+                  <Button variant="ghost" size="sm" className="text-xs mt-2" onClick={() => { void clearBrandKit(); }}>
+                    {t("Remove brand kit")}
+                  </Button>
                 </div>
               )}
               <p>
-                {t("Saved on this device. Choose a color when styling your text and graphics.")}
+                {t("Saved in this project. The name, colors and title font are also kept on this device for your next project.")}
               </p>
             </div>
           ) : (

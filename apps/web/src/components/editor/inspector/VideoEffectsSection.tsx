@@ -19,6 +19,7 @@ import {
 } from "@/icons/lucide-compat";
 import { PropertySlider } from "./shell/PropertySlider";
 import { EffectAnimationControls } from "./EffectAnimationControls";
+import { ChromaKeyParamsControls } from "./GreenScreenSection";
 import { useCornerPinOverlayStore } from "../../../stores/corner-pin-overlay-store";
 import { EffectPresetsPanel } from "./EffectPresetsPanel";
 import { useProjectStore } from "../../../stores/project-store";
@@ -965,6 +966,14 @@ const EffectItem: React.FC<{
               unit="°"
             />
           </>
+        );
+      case "chromaKey":
+        return (
+          <ChromaKeyParamsControls
+            clipId={clipId}
+            effectId={effect.id}
+            disabled={editingDisabled}
+          />
         );
       default:
         return null;

@@ -40,6 +40,7 @@ import type {
   MotionCompositionInstance,
 } from "../motion/types";
 import type { MotionShaderDef } from "../motion/shaders/types";
+import type { BrandKit } from "../brand-kit";
 export interface Action {
   readonly type: string;
   readonly id: string;
@@ -104,6 +105,8 @@ export type ProjectAction =
       params: { name: string; settings: ProjectSettings };
     }
   | { type: "project/updateSettings"; params: Partial<ProjectSettings> }
+  /** Full replacement of the project brand kit; absent clears it. */
+  | { type: "project/updateBrandKit"; params: { brandKit?: BrandKit } }
   | {
       type: "project/setCanvasBackground";
       params: {

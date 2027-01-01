@@ -23,6 +23,7 @@ import { TRANSITION_TYPES } from "../types/effects";
 import { validateTransitionParams } from "../video/transition-defaults";
 import { getActionHandler } from "./registry";
 import { validateVrProperties } from "../vr/vr-properties";
+import { validateBrandKit } from "../brand-kit";
 
 export class ActionValidator {
   validate(action: Action, project: Project): ValidationResult {
@@ -177,6 +178,13 @@ export class ActionValidator {
           if (fieldOrder !== undefined && fieldOrder !== "progressive" && fieldOrder !== "upper" && fieldOrder !== "lower") {
             errors.push({ code: "INVALID_PARAMS", message: "Sequence field order must be progressive, upper or lower", path: "params.fieldOrder" });
           }
+        }
+        break;
+
+      case "project/updateBrandKit":
+        if (action.params.brandKit !== undefined) {
+          const problem = validateBrandKit(action.params.brandKit);
+          if (problem) errors.push({ code: "INVALID_PARAMS", message: problem, path: "params.brandKit" });
         }
         break;
 

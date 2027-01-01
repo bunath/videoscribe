@@ -593,6 +593,23 @@ export const TextSection: React.FC<TextSectionProps> = ({ clipId, clipIds }) => 
             value={style.color}
             onChange={(color) => handleStyleChange({ color })}
           />
+          {project.brandKit && project.brandKit.colors.length > 0 && (
+            <div className="flex items-center gap-1.5 pl-0.5" role="group" aria-label={t("Brand colors")}>
+              <span className="mr-1 text-[11px] text-fg-muted">{t("Brand")}</span>
+              {project.brandKit.colors.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={t("Use brand color {value}", { value: color })}
+                  title={color}
+                  aria-pressed={style.color.toLowerCase() === color.toLowerCase()}
+                  onClick={() => handleStyleChange({ color })}
+                  className="h-5 w-5 rounded-full border border-border"
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </div>
+          )}
           <ColorField
             label={t("Background")}
             value={style.backgroundColor || "transparent"}
