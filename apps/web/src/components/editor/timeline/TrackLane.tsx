@@ -154,6 +154,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropRejected, setDropRejected] = useState(false);
   const [dropHint, setDropHint] = useState("Drop to add clip");
+  const [dropGhost, setDropGhost] = useState<{ startTime: number; duration: number } | null>(null);
   const [isTrackDragOver, setIsTrackDragOver] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const laneRef = useRef<HTMLDivElement>(null);
@@ -199,6 +200,25 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
     [track, pixelsPerSecond, mediaItems],
   );
 
+  // Shared by the HTML5 drop and the pointer drop: the snapped time for a
+  // release at this x. Null when the lane has no geometry.
+  const computeSnapTime = useCallback(
+    (clientX: number): number | null => {
+      const rect = laneRef.current?.getBoundingClientRect();
+      if (!rect) return null;
+      const rawTime = Math.max(0, (clientX - rect.left) / pixelsPerSecond);
+      return calculateSnap(
+        rawTime,
+        "",
+        allTracks,
+        useTimelineStore.getState().playheadPosition,
+        snapSettings,
+        pixelsPerSecond,
+      ).time;
+    },
+    [allTracks, pixelsPerSecond, snapSettings],
+  );
+
   // Shared by the HTML5 dragover and the pointer drag: show where the media
   // would land at this x, or that the track rejects it. Returns true when
   // the track rejects the media.
@@ -210,12 +230,12 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       if (!mediaItem || !rect) {
         setDropRejected(false);
         setDropHint("Drop to add clip");
+        setDropGhost(null);
         return false;
       }
-      const startTime = Math.max(
-        0,
-        (clientX - rect.left) / pixelsPerSecond,
-      );
+      // The ghost sits where the clip lands: the snapped time, same as the drop.
+      const startTime =
+        computeSnapTime(clientX) ?? Math.max(0, (clientX - rect.left) / pixelsPerSecond);
       const mediaLength = mediaDisplayDuration(mediaItem);
       const duration = mediaLength > 0 ? mediaLength : 5;
       const project = useProjectStore.getState().project;
@@ -234,6 +254,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
             ? t("Cannot drop an image on an audio track")
             : t("Cannot drop a video on an audio track"),
         );
+        setDropGhost({ startTime, duration });
         return true;
       }
       setDropRejected(false);
@@ -242,28 +263,13 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
           ? "Place above"
           : "Drop to add clip",
       );
+      // The clip lands on the lane above when the spot is taken: no ghost here.
+      setDropGhost(
+        placement.ok && placement.trackId === track.id ? { startTime, duration } : null,
+      );
       return false;
     },
-    [mediaItems, pixelsPerSecond, t, track.id],
-  );
-
-  // Shared by the HTML5 drop and the pointer drop: the snapped time for a
-  // release at this x. Null when the lane has no geometry.
-  const computeSnapTime = useCallback(
-    (clientX: number): number | null => {
-      const rect = laneRef.current?.getBoundingClientRect();
-      if (!rect) return null;
-      const rawTime = Math.max(0, (clientX - rect.left) / pixelsPerSecond);
-      return calculateSnap(
-        rawTime,
-        "",
-        allTracks,
-        useTimelineStore.getState().playheadPosition,
-        snapSettings,
-        pixelsPerSecond,
-      ).time;
-    },
-    [allTracks, pixelsPerSecond, snapSettings],
+    [mediaItems, pixelsPerSecond, t, track.id, computeSnapTime],
   );
 
   const handleDragOver = useCallback(
@@ -304,6 +310,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
     setIsDragOver(false);
     setDropRejected(false);
     setDropHint("Drop to add clip");
+    setDropGhost(null);
   }, []);
 
   const handleDrop = useCallback(
@@ -321,6 +328,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       setIsDragOver(false);
       setDropRejected(false);
       setDropHint("Drop to add clip");
+      setDropGhost(null);
 
       // External OS file drop (e.g. from Windows Explorer)
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
@@ -418,6 +426,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       setIsDragOver(false);
       setDropRejected(false);
       setDropHint("Drop to add clip");
+      setDropGhost(null);
       return;
     }
     const rect = laneRef.current?.getBoundingClientRect();
@@ -427,6 +436,7 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
       setIsDragOver(false);
       setDropRejected(false);
       setDropHint("Drop to add clip");
+      setDropGhost(null);
       return;
     }
     updateDropIndicator(clientX, pointerDrag.mediaId);
@@ -730,6 +740,17 @@ export const TrackLane: React.FC<TrackLaneProps> = React.memo(function TrackLane
               {dropHint}
             </span>
           </div>
+        )}
+        {dropGhost && (
+          <div
+            data-drop-ghost={track.id}
+            aria-hidden="true"
+            className={`workspace-timeline-tool-ghost ${dropRejected ? "rejected" : ""}`}
+            style={{
+              left: dropGhost.startTime * pixelsPerSecond,
+              width: Math.max(1, dropGhost.duration * pixelsPerSecond),
+            }}
+          />
         )}
       </div>
       <div

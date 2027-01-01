@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
+import { fireDrag } from "../../../test/drag-events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem, Track } from "@openreel/core";
 import { TrackLane } from "./TrackLane";
@@ -31,7 +32,7 @@ function renderLane(track: Track) {
 
 function dragOverLane(view: ReturnType<typeof render>, trackId: string, mediaId: string) {
   const lane = view.container.querySelector(`[data-track-lane="${trackId}"]`)!;
-  fireEvent.dragOver(lane, {
+  fireDrag(lane, "dragover", {
     clientX: 100,
     dataTransfer: {
       getData: () => JSON.stringify({ mediaId }),
@@ -69,7 +70,7 @@ describe("drop rejection on audio tracks (Clipchamp)", () => {
       effectAllowed: "copy",
     };
     const lane = view.container.querySelector('[data-track-lane="audio-track"]')!;
-    fireEvent.dragOver(lane, { clientX: 100, dataTransfer });
+    fireDrag(lane, "dragover", { clientX: 100, dataTransfer });
     expect(dataTransfer.dropEffect).toBe("none");
     expect(view.getByText("Cannot drop a video on an audio track")).toBeTruthy();
   });

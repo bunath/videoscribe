@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
+import { fireDrag } from "../../../test/drag-events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem, Track } from "@openreel/core";
 import { TrackLane } from "./TrackLane";
@@ -82,15 +83,22 @@ describe("media drag from the Import tab onto a video track", () => {
     tileDragStart(dt, "vid");
 
     dt.phase = "dragover";
-    fireEvent.dragOver(lane, { clientX: 100, dataTransfer: dt });
+    fireDrag(lane, "dragover", { clientX: 100, dataTransfer: dt });
     expect(dt.dropEffect).toBe("copy");
     expect(view.getByText("Drop to add clip")).toBeTruthy();
+    const ghost = view.container.querySelector("[data-drop-ghost]") as HTMLElement;
+    expect(ghost).toBeTruthy();
+    // 100 px is 4.17 s, snapped to the 4 s grid point; 5 s media at 24 px/s.
+    expect(ghost.style.left).toBe("96px");
+    expect(ghost.style.width).toBe("120px");
 
     dt.phase = "drop";
-    fireEvent.drop(lane, { clientX: 100, dataTransfer: dt });
+    fireDrag(lane, "drop", { clientX: 100, dataTransfer: dt });
+    expect(view.container.querySelector("[data-drop-ghost]")).toBeNull();
     expect(onDropMedia).toHaveBeenCalledTimes(1);
     expect(onDropMedia.mock.calls[0][0]).toBe("video-track");
     expect(onDropMedia.mock.calls[0][1]).toBe("vid");
+    expect(onDropMedia.mock.calls[0][2]).toBe(4);
   });
 
   it("drops the media from the drag store when the DataTransfer payload is lost", () => {
@@ -102,9 +110,10 @@ describe("media drag from the Import tab onto a video track", () => {
     useUIStore.getState().startDrag("media", { mediaId: "vid", mediaType: "video" });
     const dt = new ChromiumDataTransfer();
     dt.phase = "drop";
-    fireEvent.drop(lane, { clientX: 100, dataTransfer: dt });
+    fireDrag(lane, "drop", { clientX: 100, dataTransfer: dt });
     expect(onDropMedia).toHaveBeenCalledTimes(1);
     expect(onDropMedia.mock.calls[0][0]).toBe("video-track");
     expect(onDropMedia.mock.calls[0][1]).toBe("vid");
+    expect(onDropMedia.mock.calls[0][2]).toBe(4);
   });
 });
