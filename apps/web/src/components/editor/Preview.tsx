@@ -4538,7 +4538,43 @@ export const Preview: React.FC = () => {
               ? videoCache.get(clipBCacheId)?.video
               : null;
 
-            if (clipAVideo && (!transitionInfo.clipB || clipBVideo)) {
+            // Images have no <video> element, so a transition involving a
+            // still was skipped entirely. Use the cached still frame as the
+            // source instead, decoding it on the spot when the cache missed it.
+            let clipAImage: ImageBitmap | null = null;
+            let clipAImageOwned = false;
+            if (!clipAVideo && clipARecord.mediaItem.type === "image") {
+              clipAImage = imageBitmapCache.get(clipARecord.clip.id) ?? null;
+              if (!clipAImage) {
+                clipAImage = await decodeClipFrame(
+                  clipARecord.clip,
+                  currentPlayhead,
+                );
+                clipAImageOwned = clipAImage !== null;
+              }
+            }
+            let clipBImage: ImageBitmap | null = null;
+            let clipBImageOwned = false;
+            if (
+              !clipBVideo &&
+              clipBRecord &&
+              clipBRecord.mediaItem.type === "image"
+            ) {
+              clipBImage = imageBitmapCache.get(clipBRecord.clip.id) ?? null;
+              if (!clipBImage) {
+                clipBImage = await decodeClipFrame(
+                  clipBRecord.clip,
+                  currentPlayhead,
+                );
+                clipBImageOwned = clipBImage !== null;
+              }
+            }
+            const clipASource: globalThis.CanvasImageSource | null =
+              clipAVideo ?? clipAImage;
+            const clipBSource: globalThis.CanvasImageSource | null =
+              clipBVideo ?? clipBImage;
+
+            if (clipASource && (!transitionInfo.clipB || clipBSource)) {
               const sameElement =
                 Boolean(clipBVideo) && clipAVideo === clipBVideo;
               const cutTime = clipBRecord?.clip.startTime ?? clipARecord.clip.startTime;
@@ -4547,15 +4583,17 @@ export const Preview: React.FC = () => {
               const incomingHeld =
                 Boolean(clipBVideo) && !sameElement && currentPlayhead < cutTime;
 
-              if (outgoingHeld) clipAVideo.pause();
+              if (outgoingHeld && clipAVideo) clipAVideo.pause();
               if (incomingHeld && clipBVideo) clipBVideo.pause();
 
               await Promise.all([
-                syncVideoToClipTime(
-                  clipAVideo,
-                  clipARecord.clip,
-                  currentPlayhead,
-                ),
+                clipAVideo
+                  ? syncVideoToClipTime(
+                      clipAVideo,
+                      clipARecord.clip,
+                      currentPlayhead,
+                    )
+                  : Promise.resolve(),
                 clipBVideo && clipBRecord
                   ? syncVideoToClipTime(
                       clipBVideo,
@@ -4565,7 +4603,7 @@ export const Preview: React.FC = () => {
                   : Promise.resolve(),
               ]);
               if (!isActive || !nativePlaybackActiveRef.current) return;
-              if (!outgoingHeld) await playVideoElement(clipAVideo);
+              if (!outgoingHeld && clipAVideo) await playVideoElement(clipAVideo);
               if (!incomingHeld && clipBVideo) {
                 await playVideoElement(clipBVideo);
               }
@@ -4575,12 +4613,12 @@ export const Preview: React.FC = () => {
                 : createTransparentCanvasSource(canvas.width, canvas.height);
               const outgoingSource =
                 transitionInfo.clipB || transitionInfo.edge !== "in"
-                  ? clipAVideo
+                  ? clipASource
                   : blank;
               const incomingSource = transitionInfo.clipB
-                ? clipBVideo
+                ? clipBSource
                 : transitionInfo.edge === "in"
-                  ? clipAVideo
+                  ? clipASource
                   : blank;
 
               const blended =
@@ -4591,7 +4629,11 @@ export const Preview: React.FC = () => {
                       incomingSource,
                     )
                   : null;
-              if (!isActive || !nativePlaybackActiveRef.current) return;
+              if (!isActive || !nativePlaybackActiveRef.current) {
+                if (clipAImageOwned) clipAImage?.close();
+                if (clipBImageOwned) clipBImage?.close();
+                return;
+              }
               if (blended) {
                 fillPreviewBackground(
                   ctx,
@@ -4601,6 +4643,10 @@ export const Preview: React.FC = () => {
                 );
                 ctx.drawImage(blended, 0, 0, canvas.width, canvas.height);
               }
+              // A still decoded here (not from the cache) is owned by this
+              // frame: close it once the blend is drawn.
+              if (clipAImageOwned) clipAImage?.close();
+              if (clipBImageOwned) clipBImage?.close();
 
               const activeShapeClipsTr = getActiveShapeClips(
                 allShapeClipsRef.current,
@@ -5136,6 +5182,7 @@ export const Preview: React.FC = () => {
       timelineTracks,
       project,
       mediaClipHasVisual,
+      decodeClipFrame,
       previewRes.scale,
     ],
   );
